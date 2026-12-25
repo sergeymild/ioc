@@ -1,29 +1,20 @@
 package com.ioc.common
 
 import javax.lang.model.element.TypeElement
-import kotlinx.metadata.KmClass
-import kotlinx.metadata.jvm.KotlinClassHeader
-import kotlinx.metadata.jvm.KotlinClassMetadata
+import kotlin.metadata.KmClass
+import kotlin.metadata.jvm.KotlinClassMetadata
 
 object KotlinUtil {
     internal fun kmClassOf(typeElement: TypeElement?): KmClass? {
         typeElement ?: return null
         val metadataAnnotation = typeElement.getAnnotation(Metadata::class.java) ?: return null
-        val header = KotlinClassHeader(
-            metadataAnnotation.kind,
-            metadataAnnotation.metadataVersion,
-            metadataAnnotation.bytecodeVersion,
-            metadataAnnotation.data1,
-            metadataAnnotation.data2,
-            metadataAnnotation.extraString,
-            metadataAnnotation.packageName,
-            metadataAnnotation.extraInt
-        )
-        val metadata = KotlinClassMetadata.read(header)
-            ?: // Should only happen on Kotlin <1.1
+        val metadata = try {
+            KotlinClassMetadata.readLenient(metadataAnnotation)
+        } catch (e: IllegalArgumentException) {
             return null
+        }
         return if (metadata is KotlinClassMetadata.Class) {
-            metadata.toKmClass()
+            metadata.kmClass
         } else {
             // Unsupported
             null

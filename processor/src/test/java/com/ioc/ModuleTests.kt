@@ -1433,7 +1433,7 @@ class ModuleTests {
             "   public static final ParentDependency provideParentDependency() {",
             "       DependencyModel dependencyModel = new DependencyModel();",
             "       ParentDependency parentDependency = new ParentDependency(dependencyModel,Ioc.getSingleton(Singleton2.class));",
-            "       return parentDependency",
+            "       return parentDependency;",
             "   }",
             "}")
 
@@ -2852,5 +2852,137 @@ class ModuleTests {
             .compilesWithoutError()
             .and()
             .generatesSources(injectFile)
+    }
+
+    private val moOuterMetadata = "@Metadata(mv = {2, 5, 0}, k = 1, xi = 48, d1 = {\"\\u0000\\f\\n\\u0002\\u0018\\u0002\\n\\u0002\\u0010\\u0000\\n\\u0002\\b\\u0004\\b&\\u0018\\u0000 \\u00042\\u00020\\u0001:\\u0001\\u0004B\\u0007\\u00a2\\u0006\\u0004\\b\\u0002\\u0010\\u0003\\u00a8\\u0006\\u0005\"}, d2 = {\"Lcom/ioc/Mo;\", \"\", \"<init>\", \"()V\", \"Companion\", \"withtests\"})"
+    private val moCompanionMetadata = "@Metadata(mv = {2, 5, 0}, k = 1, xi = 48, d1 = {\"\\u0000\\u001a\\n\\u0002\\u0018\\u0002\\n\\u0002\\u0010\\u0000\\n\\u0002\\b\\u0003\\n\\u0002\\u0018\\u0002\\n\\u0002\\u0018\\u0002\\n\\u0002\\u0018\\u0002\\n\\u0000\\b\\u0086\\u0003\\u0018\\u00002\\u00020\\u0001B\\t\\b\\u0002\\u00a2\\u0006\\u0004\\b\\u0002\\u0010\\u0003J\\u0010\\u0010\\u0004\\u001a\\u00020\\u0005H\\u0007b\\u0002\\b\\u0006b\\u0002\\b\\u0007\\u00a8\\u0006\\b\"}, d2 = {\"Lcom/ioc/Mo\$Companion;\", \"\", \"<init>\", \"()V\", \"pr\", \"Lcom/ioc/ApplicationConfigProvider;\", \"Lkotlin/jvm/JvmStatic;\", \"Lcom/ioc/Dependency;\", \"withtests\"})"
+
+    private val moActivity = JavaFileObjects.forSourceLines("test.Activity", """
+        package test;
+
+        $importInjectAnnotation
+
+        public class Activity {
+            @Inject
+            public DependencyModel dependency;
+        }
+    """.trimIndent())
+
+    private val moDependency = JavaFileObjects.forSourceLines("test.DependencyModel", """
+        package test;
+        public class DependencyModel {}
+    """.trimIndent())
+
+    private fun moModule(outerProvider: String, companionProvider: String = "") = JavaFileObjects.forSourceLines("test.Mo", """
+        package test;
+
+        $importDependencyAnnotation
+        $importKotlinMetadataAnnotation
+
+        $moOuterMetadata
+        public abstract class Mo {
+            public static final Mo.Companion Companion = null;
+
+            $outerProvider
+
+            $moCompanionMetadata
+            public static final class Companion {
+                private Companion() {}
+
+                @Dependency
+                public final DependencyModel pr() { return null; }
+
+                $companionProvider
+            }
+        }
+    """.trimIndent())
+
+    private val moInjector = JavaFileObjects.forSourceLines("test.ActivityInjector", """
+        package test;
+
+        $importKeepAnnotation
+        $importNonNullAnnotation
+
+        @Keep
+        public final class ActivityInjector {
+            @Keep
+            public static final void inject(@NonNull final Activity target) {
+                target.dependency = Mo.pr();
+            }
+        }
+    """.trimIndent())
+
+    @Test
+    fun jvmStaticCompanionProvider() {
+        assertAbout(javaSources())
+            .that(listOf(moActivity, moModule("@Dependency public static final DependencyModel pr() { return null; }"), moDependency))
+            .processedWith(IProcessor())
+            .compilesWithoutError()
+            .and().generatesSources(moInjector)
+    }
+
+    @Test
+    fun companionProviderWithoutJvmStatic() {
+        assertAbout(javaSources())
+            .that(listOf(moActivity, moModule(""), moDependency))
+            .processedWith(IProcessor())
+            .failsToCompile()
+            .withErrorContaining("Companion.pr() is annotated with @Dependency must be static and public")
+    }
+
+    @Test
+    fun companionProviderDuplicatingAnotherStaticProvider() {
+        assertAbout(javaSources())
+            .that(listOf(moActivity, moModule("@Dependency public static final DependencyModel other() { return null; }"), moDependency))
+            .processedWith(IProcessor())
+            .failsToCompile()
+            .withErrorContaining("witch already added from")
+    }
+
+    @Test
+    fun companionOverloadOfStaticProvider() {
+        assertAbout(javaSources())
+            .that(listOf(
+                moActivity,
+                moModule(
+                    "@Dependency public static final DependencyModel pr() { return null; }",
+                    "@Dependency public final DependencyModel pr(DependencyModel model) { return null; }"
+                ),
+                moDependency
+            ))
+            .processedWith(IProcessor())
+            .failsToCompile()
+            .withErrorContaining("Companion.pr() is annotated with @Dependency must be static and public")
+    }
+
+    @Test
+    fun moduleWithMalformedMetadata() {
+        assertModuleWithUnreadableMetadata("@Metadata(mv = {2, 5, 0}, k = 1, d1 = {\"broken\"})")
+    }
+
+    @Test
+    fun moduleWithPreKotlin11Metadata() {
+        assertModuleWithUnreadableMetadata("@Metadata(mv = {1, 0, 0}, k = 1)")
+    }
+
+    private fun assertModuleWithUnreadableMetadata(annotation: String) {
+        val module = JavaFileObjects.forSourceLines("test.Mo", """
+            package test;
+
+            $importDependencyAnnotation
+            $importKotlinMetadataAnnotation
+
+            $annotation
+            public class Mo {
+                @Dependency
+                public static DependencyModel pr() { return null; }
+            }
+        """.trimIndent())
+
+        assertAbout(javaSources())
+            .that(listOf(moActivity, module, moDependency))
+            .processedWith(IProcessor())
+            .compilesWithoutError()
+            .and().generatesSources(moInjector)
     }
 }

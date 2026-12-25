@@ -79,7 +79,7 @@ fun scanForAnnotation(typeElement: TypeElement, annotation: Class<*>): MutableSe
 fun RoundEnvironment.collectModuleMethods(
     classesWithDependencyAnnotation: MutableList<Element>,
     methodsWithDependencyAnnotation: MutableList<ExecutableElement>) {
-    val dependencies = getElementsAnnotatedWith(Dependency::class.java).toMutableList()
+    val dependencies = getElementsAnnotatedWith(Dependency::class.java).filterNot { it.isCompanionCopyOfStaticMethod() }
 
     val queue = LinkedList<Element>(dependencies)
     val checked = mutableSetOf<String>()
@@ -113,6 +113,13 @@ fun RoundEnvironment.collectModuleMethods(
             if (checked.add(superType.toString()))
                 queue.addAll(superType.asTypeElement().dependencyMethods())
         }
+    }
+}
+
+private fun Element.isCompanionCopyOfStaticMethod(): Boolean {
+    if (!isMethod() || !isKotlinCompanionObject(enclosingElement.asTypeElement())) return false
+    return enclosingElement.enclosingElement.dependencyMethods().any {
+        it.isStatic() && it.simpleName == simpleName && it.asTypeString() == asTypeString()
     }
 }
 

@@ -1,6 +1,8 @@
 package com.ioc
 
-import javax.inject.Inject
+interface IParent {
+    fun s(): String
+}
 
 object Module {
     @Dependency

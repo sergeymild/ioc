@@ -1,45 +1,15 @@
 // Top-level build file where you can add configuration options common to all sub-projects/modules.
 
-buildscript {
-    ext.kotlin_version = '1.3.60'
-    ext.kotlin_version = '1.3.50'
-//    ext.kotlin_version = '1.1.2-5'
-    repositories {
-        jcenter()
-        mavenCentral()
-        flatDir {
-            dirs 'libs'
-        }
-        maven { url "https://jitpack.io" }
-        maven { url 'https://maven.fabric.io/public' }
-        google()
-    }
-    dependencies {
-        classpath 'com.android.tools.build:gradle:3.4.2'
-        classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:$kotlin_version"
-        classpath 'com.github.dcendents:android-maven-gradle-plugin:2.0'
-        classpath 'com.github.jengelman.gradle.plugins:shadow:5.1.0'
-        // NOTE: Do not place your application dependencies here; they belong
-        // in the individual module build.gradle files
-    }
+plugins {
+    alias(libs.plugins.android.application) apply false
+    alias(libs.plugins.android.library) apply false
+    alias(libs.plugins.android.legacy.kapt) apply false
+    alias(libs.plugins.kotlin.jvm) apply false
+    alias(libs.plugins.shadow) apply false
 }
 
 ext.baseVersion = "1.2.10"
-ext.libraryName = 'Ioc'
 
-def props = new Properties()
-file("local.properties").withInputStream { props.load(it) }
-
-ext.sdk = props.getProperty("sdk.dir")
-
-allprojects {
-    repositories {
-        google()
-        jcenter()
-        mavenLocal()
-    }
-}
-
-task clean(type: Delete) {
-    delete rootProject.buildDir
+tasks.register('clean', Delete) {
+    delete rootProject.layout.buildDirectory
 }

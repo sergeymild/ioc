@@ -56,4 +56,3 @@ val dependency = Dependency::class.java.canonicalName.toString()
 val fragmentActivityPackage = "androidx.fragment.app"
 val lifecyclePackage = "androidx.lifecycle"
 val viewModelProvider = "$lifecyclePackage.ViewModelProvider"
-val viewModelProviders = "$lifecyclePackage.ViewModelProviders"

@@ -1,56 +1,66 @@
-apply plugin: 'java'
-apply plugin: 'kotlin'
-apply plugin: 'com.github.johnrengelman.shadow'
-apply plugin: 'com.github.dcendents.android-maven' // ADD THIS
-apply plugin: 'maven-publish' // ADD THIS
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
-group='com.ioc'
-archivesBaseName = "ioc-processor"
+plugins {
+    alias(libs.plugins.kotlin.jvm)
+    alias(libs.plugins.shadow)
+    id 'maven-publish'
+}
+
+group = 'com.ioc'
+base {
+    archivesName = "ioc-processor"
+}
+
+configurations {
+    implementation.extendsFrom(shadow)
+}
 
 dependencies {
-    implementation project(':core')
-    implementation "org.jetbrains.kotlin:kotlin-stdlib:$kotlin_version"
-    implementation "com.squareup:javapoet:1.11.1"
-    implementation "org.jetbrains.kotlinx:kotlinx-metadata-jvm:0.1.0"
+    shadow project(':core')
+    shadow libs.kotlin.stdlib
+    implementation libs.javapoet
+    implementation libs.kotlin.metadata.jvm
 
-    testImplementation("com.android.support.test.espresso:espresso-core:+") {
-        exclude group: 'javax.inject'
-    }
-    testImplementation 'junit:junit:4.12'
-    testImplementation 'com.google.testing.compile:compile-testing:0.15'
-    testImplementation 'com.google.auto:auto-common:0.10'
-    testImplementation 'com.google.truth:truth:0.37'
-    testImplementation group: 'com.google.android', name: 'android', version: '4.1.1.4'
-    testImplementation "io.reactivex.rxjava2:rxjava:2.2.12"
-    testCompile "android.arch.lifecycle:viewmodel:1.1.1"
-    implementation "android.arch.lifecycle:viewmodel:1.1.1"
+    testImplementation libs.junit
+    testImplementation libs.compile.testing
+    testImplementation libs.truth
+    testImplementation libs.google.android
+    testImplementation libs.rxjava
+    testImplementation libs.androidx.annotation
 }
 
-shadowJar {
+tasks.named('jar') {
+    archiveClassifier = 'plain'
+}
+
+tasks.named('shadowJar') {
+    archiveClassifier = ''
     dependencies {
         include(dependency('com.squareup:javapoet:.*'))
-        include(dependency('org.jetbrains.kotlinx:.*'))
+        include(dependency('org.jetbrains.kotlin:kotlin-metadata-jvm:.*'))
     }
     relocate 'com.squareup', 'com.ioc.squareup'
-    archiveName "${archivesBaseName}.jar"
+    relocate 'kotlin.metadata', 'com.ioc.kotlin.metadata'
+    mergeServiceFiles()
 }
 
-jar.finalizedBy shadowJar
+tasks.named('test') {
+    maxParallelForks = Math.max(1, Runtime.runtime.availableProcessors().intdiv(2))
+    jvmArgs '--add-exports=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED',
+            '--add-exports=jdk.compiler/com.sun.tools.javac.file=ALL-UNNAMED',
+            '--add-exports=jdk.compiler/com.sun.tools.javac.parser=ALL-UNNAMED',
+            '--add-exports=jdk.compiler/com.sun.tools.javac.tree=ALL-UNNAMED',
+            '--add-exports=jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED'
+}
 
-sourceCompatibility = JavaVersion.VERSION_1_8
-targetCompatibility = JavaVersion.VERSION_1_8
+java {
+    sourceCompatibility = JavaVersion.VERSION_11
+    targetCompatibility = JavaVersion.VERSION_11
+}
 
-project.buildDir = file("$buildDir/generated/source/kapt/main")
-
-sourceSets {
-    generated {
-        java {
-            srcDir "$projectDir/generated/java"
-        }
-    }
-    sourceSets {
-        main.java.srcDirs += [file("$buildDir/generated/source/kapt/main")]
-        main.java.srcDirs += "src/main/kotlin"
+kotlin {
+    compilerOptions {
+        jvmTarget = JvmTarget.JVM_11
     }
 }
 
@@ -60,7 +70,7 @@ publishing {
             groupId = 'com.github.sergeymild.ioc'
             artifactId = 'ioc-processor'
             version = baseVersion
-            from components.java
+            from components.shadow
         }
     }
 }

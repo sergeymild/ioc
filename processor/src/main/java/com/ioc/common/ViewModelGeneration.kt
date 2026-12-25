@@ -16,10 +16,10 @@ object ViewModelGeneration {
 
         val viewModelBuilder = viewModelFactoryCode(originalGeneratedName, code)
 
-        viewModelBuilder.addStatement("\$T \$N = \$T.of(target, \$N).get(\$T.class)",
+        viewModelBuilder.addStatement("\$T \$N = new \$T(target, \$N).get(\$T.class)",
             model.originalClassName,
             model.generatedName,
-            viewModelProvidersType,
+            viewModelProviderType,
             factoryName,
             model.originalType)
         return viewModelBuilder

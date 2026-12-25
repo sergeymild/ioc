@@ -47,23 +47,15 @@ class ViewModelTests {
     private val androidViewModelProvider = JavaFileObjects.forSourceLines(viewModelProvider,
         "package $lifecyclePackage;",
         "import java.lang.Class;",
+        "import $fragmentActivityPackage.FragmentActivity;",
         "",
         "public class ViewModelProvider {",
-        "   public ViewModelProvider() {};",
+        "   public ViewModelProvider(FragmentActivity owner, Factory factory) {};",
         "   public interface Factory {",
         "       <T extends ViewModel> T create(Class<T> modelClass);",
         "   }",
         "",
         "   public <T extends ViewModel> T get(Class<T> modelClass) { return null; }",
-        "}")
-
-    private val androidViewModelProviders = JavaFileObjects.forSourceLines(viewModelProviders,
-        "package $lifecyclePackage;",
-        "import $fragmentActivityPackage.FragmentActivity;",
-        "import $lifecyclePackage.ViewModelProvider.Factory;",
-        "",
-        "public class ViewModelProviders {",
-        "   public static ViewModelProvider of(FragmentActivity fragment, Factory factory) { return null; }",
         "}")
 
     private val androidFragmentActivity = JavaFileObjects.forSourceLines("$fragmentActivityPackage.FragmentActivity",
@@ -146,7 +138,6 @@ class ViewModelTests {
             importNonNullAnnotation,
             "import $lifecyclePackage.ViewModel;",
             "import $viewModelProvider;",
-            "import $viewModelProviders;",
             "import java.lang.Class;",
             "",
             "@Keep",
@@ -165,13 +156,13 @@ class ViewModelTests {
             "               return (T) new ActivityViewModel(dependencyModel);",
             "           }",
             "       };",
-            "       ActivityViewModel activityViewModel = ViewModelProviders.of(target, factory_activityViewModel).get(ActivityViewModel.class);",
+            "       ActivityViewModel activityViewModel = new ViewModelProvider(target, factory_activityViewModel).get(ActivityViewModel.class);",
             "       return activityViewModel;",
             "   }",
             "}")
 
         Truth.assertAbout<JavaSourcesSubject, Iterable<JavaFileObject>>(JavaSourcesSubjectFactory.javaSources())
-            .that(listOf<JavaFileObject>(activityFile, androidViewModel, androidViewModelProvider, androidViewModelProviders, androidAppCompatActivity, androidFragmentActivity, androidLifecycleOwner, activityViewModel, contextFile, dependencyFile))
+            .that(listOf<JavaFileObject>(activityFile, androidViewModel, androidViewModelProvider, androidAppCompatActivity, androidFragmentActivity, androidLifecycleOwner, activityViewModel, contextFile, dependencyFile))
             .processedWith(IProcessor())
             .compilesWithoutError()
             .and().generatesSources(injectedFile)
@@ -219,7 +210,6 @@ class ViewModelTests {
             importNonNullAnnotation,
             "import $lifecyclePackage.ViewModel;",
             "import $viewModelProvider;",
-            "import $viewModelProviders;",
             "import java.lang.Class;",
             "",
             "@Keep",
@@ -237,13 +227,13 @@ class ViewModelTests {
             "               return (T) new ActivityViewModel(target.dependency);",
             "           }",
             "       };",
-            "       ActivityViewModel activityViewModel = ViewModelProviders.of(target, factory_activityViewModel).get(ActivityViewModel.class);",
+            "       ActivityViewModel activityViewModel = new ViewModelProvider(target, factory_activityViewModel).get(ActivityViewModel.class);",
             "       return activityViewModel;",
             "   }",
             "}")
 
         Truth.assertAbout<JavaSourcesSubject, Iterable<JavaFileObject>>(JavaSourcesSubjectFactory.javaSources())
-            .that(listOf(activityFile, androidViewModel, androidViewModelProvider, androidViewModelProviders, androidAppCompatActivity, androidFragmentActivity, androidLifecycleOwner, activityViewModel, dependencyFile))
+            .that(listOf(activityFile, androidViewModel, androidViewModelProvider, androidAppCompatActivity, androidFragmentActivity, androidLifecycleOwner, activityViewModel, dependencyFile))
             .processedWith(IProcessor())
             .compilesWithoutError()
             .and().generatesSources(injectedFile)

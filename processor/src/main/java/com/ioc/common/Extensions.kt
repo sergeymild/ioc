@@ -2,7 +2,8 @@ package com.ioc.common
 
 import com.ioc.IProcessor
 import com.squareup.javapoet.*
-import kotlinx.metadata.Flag
+import kotlin.metadata.ClassKind
+import kotlin.metadata.kind
 import java.util.concurrent.TimeUnit
 import javax.lang.model.element.Element
 import javax.lang.model.element.Modifier
@@ -34,12 +35,12 @@ inline fun measure(message: String, block: () -> Unit) {
 
 fun isKotlinObject(typeElement: TypeElement): Boolean {
     val kmClass = KotlinUtil.kmClassOf(typeElement) ?: return false
-    return Flag.Class.IS_OBJECT.invoke(kmClass.flags)
+    return kmClass.kind == ClassKind.OBJECT
 }
 
 fun isKotlinCompanionObject(typeElement: TypeElement): Boolean {
     val kmClass = KotlinUtil.kmClassOf(typeElement) ?: return false
-    return Flag.Class.IS_COMPANION_OBJECT.invoke(kmClass.flags)
+    return kmClass.kind == ClassKind.COMPANION_OBJECT
 }
 
 fun Element?.isSupportedType(): Boolean {

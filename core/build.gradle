@@ -1,23 +1,22 @@
-apply plugin: 'java'
-apply plugin: 'com.github.dcendents.android-maven' // ADD THIS
-apply plugin: 'maven-publish' // ADD THIS
+plugins {
+    id 'java'
+    id 'maven-publish'
+}
 
-group='com.ioc'
-archivesBaseName = "ioc-core"
-
-repositories {
-    jcenter()
-    maven { url "${rootProject.ext.sdk}/extras/android/m2repository" }
+group = 'com.ioc'
+base {
+    archivesName = "ioc-core"
 }
 
 dependencies {
     implementation fileTree(dir: 'libs', include: ['*.jar'])
-    compileOnly 'androidx.annotation:annotation:1.1.0'
+    compileOnly libs.androidx.annotation
 }
 
-sourceCompatibility = "1.7"
-targetCompatibility = "1.7"
-
+java {
+    sourceCompatibility = JavaVersion.VERSION_11
+    targetCompatibility = JavaVersion.VERSION_11
+}
 
 publishing {
     publications {

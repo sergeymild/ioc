@@ -4,11 +4,11 @@ import org.junit.Test
 
 import org.junit.Assert.*
 import org.junit.Before
-import javax.inject.Inject
 
 abstract class Mo {
 
     companion object {
+        @JvmStatic
         @Dependency
         fun pr() = object: ApplicationConfigProvider {
             override fun provideConfig(): String {

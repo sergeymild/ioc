@@ -294,7 +294,7 @@ class FieldInjectionTest {
             "           protected DependencyModel initialize() {",
             "               return new DependencyModel();",
             "           }",
-            "       }",
+            "       };",
             "   }",
             "}")
 
@@ -346,7 +346,7 @@ class FieldInjectionTest {
             "           protected DependencyInterface initialize() {",
             "               return new DependencyType();",
             "           }",
-            "       }",
+            "       };",
             "   }",
             "}")
 
@@ -398,7 +398,7 @@ class FieldInjectionTest {
             "           protected DependencyInterface initialize() {",
             "               return new DependencyType();",
             "           }",
-            "       }",
+            "       };",
             "   }",
             "}")
 
@@ -2429,7 +2429,7 @@ class FieldInjectionTest {
             "             Context context = ContextModule.context();",
             "             return context;",
             "           }",
-            "       }",
+            "       };",
             "       Presenter presenter = new Presenter(providerContext);",
             "       return presenter;",
             "   }",
@@ -2548,7 +2548,7 @@ class FieldInjectionTest {
             "             Context context = ContextModule.context();",
             "             return context;",
             "           }",
-            "       }",
+            "       };",
             "       Presenter presenter = new Presenter(lazyContext);",
             "       return presenter;",
             "   }",
@@ -2621,7 +2621,7 @@ class FieldInjectionTest {
             "           protected Presenter initialize() {",
             "               return providePresenter();",
             "           }",
-            "       }",
+            "       };",
             "   }",
             "",
             "   public static final Presenter providePresenter() {",

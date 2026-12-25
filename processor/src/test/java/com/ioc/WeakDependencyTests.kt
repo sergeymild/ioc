@@ -39,7 +39,7 @@ class WeakDependencyTests {
             "",
             importKeepAnnotation,
             importNonNullAnnotation,
-            "import $weakReferenceType",
+            "import $weakReferenceType;",
             "",
             "@Keep",
             "public final class ActivityInjector {",
