@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="example_bar" type="id" />
+    <item name="example_scroll" type="id" />
+    <item name="example_look" type="id" />
+    <item name="example_result" type="id" />
+    <item name="example_sources" type="id" />
+    <item name="details_first" type="id" />
+    <item name="details_second" type="id" />
+    <item name="details_remove" type="id" />
+    <item name="details_recreate" type="id" />
+    <item name="player_first" type="id" />
+    <item name="player_second" type="id" />
+    <item name="player_remove" type="id" />
+    <item name="player_add" type="id" />
+    <item name="player_recreate" type="id" />
+    <item name="screen_dialog" type="id" />
+    <item name="screen_fragment" type="id" />
+    <item name="screen_panel" type="id" />
+    <item name="screen_second" type="id" />
+    <item name="screen_recreate" type="id" />
+    <item name="screen_label" type="id" />
+    <item name="screen_finish" type="id" />
+</resources>

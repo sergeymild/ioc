@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Base" parent="android:Theme.Material.Light.NoActionBar" />
+
+    <style name="Theme.Catalog" parent="Theme.Base">
+        <item name="android:colorAccent">@color/accent</item>
+        <item name="android:buttonStyle">@style/Button</item>
+        <item name="android:textViewStyle">@style/Text</item>
+    </style>
+
+    <style name="Theme.Catalog.Second">
+        <item name="android:colorAccent">@color/accent_second</item>
+    </style>
+
+    <style name="Theme.Catalog.View">
+        <item name="android:colorAccent">@color/accent_view</item>
+    </style>
+
+    <style name="Button" parent="android:Widget.Material.Button">
+        <item name="android:background">@drawable/button</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:paddingBottom">14dp</item>
+        <item name="android:paddingEnd">24dp</item>
+        <item name="android:paddingStart">24dp</item>
+        <item name="android:paddingTop">14dp</item>
+        <item name="android:stateListAnimator">@null</item>
+        <item name="android:textAppearance">@style/ButtonText</item>
+    </style>
+
+    <style name="ButtonText" parent="android:TextAppearance.Material.Widget.Button">
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textColor">@color/on_accent</item>
+        <item name="android:textSize">14sp</item>
+    </style>
+
+    <style name="Text" parent="android:Widget.Material.TextView">
+        <item name="android:textAppearance">@style/BodyText</item>
+    </style>
+
+    <style name="BodyText" parent="android:TextAppearance.Material">
+        <item name="android:textColor">@color/text</item>
+    </style>
+</resources>

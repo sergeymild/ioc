@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application
+        android:name=".CatalogApp"
+        android:label="DI examples"
+        android:theme="@style/Theme.Catalog">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name=".InterfaceActivity"
+            android:exported="false" />
+        <activity
+            android:name=".ChainActivity"
+            android:exported="false" />
+        <activity
+            android:name=".SingletonActivity"
+            android:exported="false" />
+        <activity
+            android:name=".QualifiersActivity"
+            android:exported="false" />
+        <activity
+            android:name=".DefaultsActivity"
+            android:exported="false" />
+        <activity
+            android:name=".ProvidersActivity"
+            android:exported="false" />
+        <activity
+            android:name=".ApplicationActivity"
+            android:exported="false" />
+        <activity
+            android:name=".ScreenContextActivity"
+            android:exported="false" />
+        <activity
+            android:name=".SecondScreenContextActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Catalog.Second" />
+        <activity
+            android:name=".LazyActivity"
+            android:exported="false" />
+        <activity
+            android:name=".CycleActivity"
+            android:exported="false" />
+        <activity
+            android:name=".ProfileActivity"
+            android:exported="false" />
+        <activity
+            android:name=".DetailsActivity"
+            android:exported="false" />
+        <activity
+            android:name=".PlayerActivity"
+            android:exported="false" />
+        <activity
+            android:name=".ComposeActivity"
+            android:exported="false" />
+        <activity
+            android:name=".KeysActivity"
+            android:exported="false" />
+        <activity
+            android:name=".NavigationActivity"
+            android:exported="false" />
+        <activity
+            android:name=".RetrofitActivity"
+            android:exported="false" />
+        <activity
+            android:name=".KmpActivity"
+            android:exported="false" />
+        <activity
+            android:name=".CmpActivity"
+            android:exported="false" />
+    </application>
+</manifest>

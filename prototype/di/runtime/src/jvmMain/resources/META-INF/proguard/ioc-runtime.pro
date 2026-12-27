@@ -1,0 +1,1 @@
+-dontwarn androidx.recyclerview.widget.RecyclerView

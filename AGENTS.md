@@ -1,0 +1,97 @@
+# Changing the plugin
+
+This file is about the plugin itself. To use the library in code, read
+[prototype/skills/ioc/SKILL.md](prototype/skills/ioc/SKILL.md). How it works:
+[prototype/ARCHITECTURE.md](prototype/ARCHITECTURE.md).
+
+## Layout
+
+| Path | What |
+|---|---|
+| `prototype/di/runtime` | annotations and runtime helpers |
+| `prototype/di/runtime-compose` | `inject()` for Jetpack Compose |
+| `prototype/di/runtime-navigation` | `Route`, `@Screen`, `Navigator` and `AppNavigation` |
+| `prototype/di/compiler-plugin` | the Kotlin compiler plugin and its tests |
+| `prototype/di/gradle-plugin` | the Gradle plugin and its TestKit tests |
+| `prototype/api`, `data`, `wiring`, `feature`, `profile`, `network`, `compose`, `routes`, `users`, `details`, `app` | the sample that uses the plugin |
+| `prototype/kmp-data`, `kmp-shared`, `kmp-desktop`, `kmp-ios`, `cmp-details` | the Kotlin and Compose Multiplatform sample, `kmp-ios` is the Xcode project |
+
+## Commands
+
+Run from `prototype/`. `./gradlew` runs Gradle on JDK 25 and downloads it as
+`gradle/gradle-daemon-jvm.properties` says. With `-p di` Gradle runs on the current JDK. An
+installed JDK 21 is required: the plugin and the JVM modules use it as their toolchain. The
+sample and the Android TestKit tests need an Android SDK in `ANDROID_HOME`.
+
+iOS needs a Mac with Xcode. `KmpTest` links iOS binaries, and runs them only with
+`-PiosDevice=<UDID>` of a booted simulator, without it those checks are skipped. Gradle must
+never pick a simulator itself. The runtime has iOS targets, so the first build downloads
+Kotlin/Native.
+
+```bash
+./gradlew -p di :compiler-plugin:test --tests 'com.ioc.compiler.LazyTest'
+./gradlew -p di :gradle-plugin:test --tests 'com.ioc.gradle.UnitTestGraphTest'
+./gradlew -p di test
+./gradlew :feature:test :network:test :profile:testDebugUnitTest :app:testDebugUnitTest
+./gradlew :app:assembleDebug
+./gradlew -p di :gradle-plugin:test --tests 'com.ioc.gradle.KmpTest' -PiosDevice=<UDID>
+./gradlew :kmp-shared:jvmTest :kmp-shared:testAndroidHostTest :kmp-shared:iosSimulatorArm64Test -PiosDevice=<UDID>
+./gradlew :kmp-desktop:run
+xcodebuild -project kmp-ios/KmpSample.xcodeproj -target KmpSample -sdk iphonesimulator build
+```
+
+The first two are targeted runs, `-p di test` is the full set of the plugin. The next two check
+the sample, the rest the Multiplatform part. `gradle-plugin:test` publishes the five modules to
+`di/build/repo` first.
+
+## Version
+
+`version` in `di/build.gradle.kts` is the one of all five modules. The Gradle plugin reads it from
+the manifest of its jar, the TestKit tests get it as the `version` system property. The sample's
+`com.ioc` coordinates in `routes`, `kmp-shared` and `cmp-details`, the README, the skill and
+[CHANGELOG.md](CHANGELOG.md) are changed by hand.
+
+## Which test
+
+1. A compiler-plugin test (`di/compiler-plugin/src/test`) compiles sources in process with
+   `compile()` from `Compiler.kt`. It is fast. Use it for errors, generated behaviour, report
+   and `Graph.kt` text, and for two modules through the `library` argument.
+2. A TestKit test (`di/gradle-plugin/src/test`, `Fixture.kt`) runs a real Gradle build. It is
+   slow. Use it only for what needs Gradle: hidden modules, external libraries, incremental
+   rebuilds, Android variants, test source sets.
+3. The sample is for behaviour on a device and for examples in the docs.
+
+## Rules seen in the code
+
+- No comments in Kotlin code.
+- A compile error says what is wrong, then `Requested by A.b -> C.d.` if there is a path, then
+  what to do. Classes are named in full, places as `Class.member`. Sentences end with a period.
+- Tests assert the whole error text, not a part of it. Some old tests use `contains` with a
+  full sentence. New tests compare the list of `e:` lines, as `CycleTest` and `LazyTest` do.
+- A rebuild test compares the incremental result with a clean build
+  (`Fixture.assertIncrementalBuild`).
+- A test that fails is not adjusted to the output. Find out whether the code or the expectation
+  is wrong.
+
+## Traps
+
+- TestKit fixtures turn file watching off (`org.gradle.vfs.watch=false` in the fixture's
+  `gradle.properties`). Gradle can learn of a file change milliseconds after its up-to-date
+  check, and a rebuild test then sees a stale result. Keep it off in every new fixture.
+- After a change in `di/` do a Gradle sync in the IDE, or it keeps the old plugin.
+- A new annotation or `IndexEntry` field changes what libraries write and what the graph reads.
+  Change `IndexIrExtension`, `Graph.entries` and `Annotations.kt` together.
+- `Graph` resolves and reports, `GraphWriter` generates the code. Keep them apart.
+- An iOS test binary uses the test graph. What only the program graph does, such as the screen
+  list, is checked by linking an executable, see `ComposeMultiplatformTest`.
+- Implementations are not indexed, the graph finds them with `Discovery`. `KlibDiscovery` uses
+  internal compiler API, check it on a Kotlin upgrade.
+- A change in what the graph reads from classes may need a change in `Abi.kt`, or an
+  incremental build keeps the old graph.
+- Code that differs by platform is chosen by `IrPluginContext.callsGraph`. The compiler tests
+  are JVM only, the other side runs in `KmpTest`, `ComposeMultiplatformTest` and the sample's
+  `iosSimulatorArm64Test`.
+- Every top-level property that the plugin adds on iOS needs `@EagerInitialization`: a read from
+  a function of `Graph` does not initialize its file.
+- With `kotlin.incremental.native=true` two generated files must not have the same name.
+- A user-visible change updates [README.md](README.md), the skill and [CHANGELOG.md](CHANGELOG.md).

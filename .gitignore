@@ -1,15 +1,9 @@
 *.iml
 .gradle
-/local.properties
-/.idea
+local.properties
+.idea
 .DS_Store
 build/
 .kotlin/
 /captures
 .externalNativeBuild
-app/sampledata/
-app/src/main/java/com/alohamobile/browser/services/navigation/
-app/src/main/java/com/ioc/browser/services/
-librarydependency/libs/
-librarydependency/src/main/res/drawable/
-publish.properties
