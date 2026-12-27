@@ -319,9 +319,20 @@ The classpath hash is an ABI hash, `abi` in
 debug data, private and synthetic members and local classes. A changed method body in a library
 does not recompile the app. A changed constructor or annotation does.
 
+`abi` runs in `HashAbi`, a cacheable artifact transform: one jar or class directory in, the hashes
+of its classes out. The `hash...IocClasses` task sorts the hashes of all of them and hashes the
+list. So only an artifact whose compile classpath snapshot changed is parsed again, and libraries
+are parsed once. An Android compilation takes `android-classes-jar` as the input. A native
+compilation has no class files and hashes an empty list.
+
+Gradle leaves an artifact that no transform takes out of the view without an error. So in a JVM
+compilation the artifacts of other types (`zip`, `test-jar`, a custom `type`) are hashed by the
+task itself, on every run.
+
 A new public class is a change too, also one that nothing injects, because it may be a new
-implementation. After it the build of the app runs extra work: the `hash...IocClasses` task of the
-graph compilation hashes the classpath again, and the module with the graph is compiled again.
+implementation. After it the build of the app runs extra work: `HashAbi` parses the changed module,
+the `hash...IocClasses` task of the graph compilation hashes the list again, and the module with
+the graph is compiled again.
 
 ## Test graphs
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- An incremental build after a change in a module is faster: only that module is read again, not
+  every library on the classpath.
+
 ## 0.2
 
 The changes since the first prototype. Not published, use it from source.

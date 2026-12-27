@@ -2,13 +2,20 @@ package com.ioc.gradle
 
 import org.gradle.api.DefaultTask
 import org.gradle.api.Project
+import org.gradle.api.artifacts.ArtifactView
 import org.gradle.api.artifacts.Configuration
 import org.gradle.api.artifacts.component.ComponentIdentifier
+import org.gradle.api.artifacts.transform.CacheableTransform
+import org.gradle.api.artifacts.transform.InputArtifact
+import org.gradle.api.artifacts.transform.TransformAction
+import org.gradle.api.artifacts.transform.TransformOutputs
+import org.gradle.api.artifacts.transform.TransformParameters
 import org.gradle.api.attributes.Attribute
 import org.gradle.api.distribution.DistributionContainer
 import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.FileCollection
+import org.gradle.api.file.FileSystemLocation
 import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.plugins.ExtensionAware
 import org.gradle.api.provider.Property
@@ -36,6 +43,7 @@ import org.jetbrains.kotlin.gradle.plugin.mpp.apple.swiftexport.SwiftExportExten
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompileTool
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompilationTask
 import org.jetbrains.kotlin.gradle.targets.jvm.KotlinJvmTarget
+import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
 import java.security.DigestOutputStream
@@ -49,41 +57,44 @@ private const val MULTIPLATFORM = "org.jetbrains.kotlin.multiplatform"
 private const val SWIFT_EXPORT = "SwiftExport"
 private const val COMPOSE_DESKTOP_TASK = "createDistributable"
 private const val BEFORE_COMPOSE = "-Xcompiler-plugin-order=com.ioc.di>androidx.compose.compiler.plugins.kotlin"
+private const val ARTIFACT_TYPE = "artifactType"
+private const val ANDROID_CLASSES = "android-classes-jar"
+private const val ANDROID_ABI = "ioc-abi-android"
+private const val JVM_ABI = "ioc-abi-jvm"
+private val JVM_CLASSES = listOf("jar", "java-classes-directory", "directory")
 
 interface DiExtension {
     val graph: Property<Boolean>
 }
 
+@CacheableTransform
+abstract class HashAbi : TransformAction<TransformParameters.None> {
+    @get:InputArtifact
+    @get:CompileClasspath
+    abstract val artifact: Provider<FileSystemLocation>
+
+    override fun transform(outputs: TransformOutputs) {
+        outputs.file("abi.txt").writeText(abiHashes(artifact.get().asFile).joinToString("\n"))
+    }
+}
+
 @CacheableTask
 abstract class HashClasses : DefaultTask() {
-    @get:CompileClasspath
-    abstract val classpath: ConfigurableFileCollection
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val artifacts: ConfigurableFileCollection
+
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val others: ConfigurableFileCollection
 
     @get:OutputFile
     abstract val output: RegularFileProperty
 
     @TaskAction
     fun generate() {
-        val hashes = mutableListOf<String>()
-        for (entry in classpath.files) {
-            if (entry.isFile) {
-                ZipFile(entry).use { zip ->
-                    zip.entries().asSequence()
-                        .filter { it.name.endsWith(".class") }
-                        .forEach { addClass(zip.getInputStream(it), hashes) }
-                }
-            } else {
-                entry.walk()
-                    .filter { it.extension == "class" }
-                    .forEach { addClass(it.inputStream(), hashes) }
-            }
-        }
+        val hashes = artifacts.files.flatMap { it.readLines() } + others.files.flatMap { abiHashes(it) }
         output.get().asFile.writeText(hash(hashes.sorted().joinToString("\n").byteInputStream()))
-    }
-
-    private fun addClass(input: InputStream, hashes: MutableList<String>) {
-        val bytes = input.use { abi(it) } ?: return
-        hashes.add(hash(bytes.inputStream()))
     }
 }
 
@@ -138,6 +149,27 @@ abstract class GenerateGraphAnchor : DefaultTask() {
     }
 }
 
+private fun abiHashes(entry: File): List<String> {
+    val hashes = mutableListOf<String>()
+    if (entry.isFile) {
+        ZipFile(entry).use { zip ->
+            zip.entries().asSequence()
+                .filter { it.name.endsWith(".class") }
+                .forEach { addAbiHash(zip.getInputStream(it), hashes) }
+        }
+    } else {
+        entry.walk()
+            .filter { it.extension == "class" }
+            .forEach { addAbiHash(it.inputStream(), hashes) }
+    }
+    return hashes
+}
+
+private fun addAbiHash(input: InputStream, hashes: MutableList<String>) {
+    val bytes = input.use { abi(it) } ?: return
+    hashes.add(hash(bytes.inputStream()))
+}
+
 private fun hash(input: InputStream): String {
     val digest = MessageDigest.getInstance("SHA-256")
     input.use { it.copyTo(DigestOutputStream(OutputStream.nullOutputStream(), digest)) }
@@ -169,6 +201,10 @@ class DiGradlePlugin : KotlinCompilerPluginSupportPlugin {
             }
         }
         target.extensions.create("ioc", DiExtension::class.java)
+        for (type in JVM_CLASSES) {
+            registerHash(target, type, JVM_ABI)
+        }
+        registerHash(target, ANDROID_CLASSES, ANDROID_ABI)
     }
 
     override fun isApplicable(kotlinCompilation: KotlinCompilation<*>): Boolean {
@@ -211,11 +247,20 @@ class DiGradlePlugin : KotlinCompilerPluginSupportPlugin {
         val directory = path.joinToString("/")
         val compile = project.configurations.named(kotlinCompilation.compileDependencyConfigurationName)
         val runtime = kotlinCompilation.runtimeDependencyConfigurationName?.let { project.configurations.named(it) }
-        val hidden = runtime?.let { hiddenClasspath(project, kotlinCompilation, compile, it) } ?: project.files()
+        val android = kotlinCompilation.platformType == KotlinPlatformType.androidJvm
+        val classes = ANDROID_CLASSES.takeIf { android }
+        val isHidden = hiddenFrom(compile)
+        val hidden = runtime?.let { classpath(project, it, classes, isHidden) } ?: project.files()
         val classesHash = project.tasks.register("hash${name}IocClasses", HashClasses::class.java) {
-            it.classpath.from(project.provider {
-                return@provider classes(compile.get(), kotlinCompilation) { true }
-            }, hidden)
+            if (!native) {
+                val abi = if (android) ANDROID_ABI else JVM_ABI
+                it.artifacts.from(classpath(project, compile, abi) { true })
+                runtime?.let { running -> it.artifacts.from(classpath(project, running, abi, isHidden)) }
+                if (!android) {
+                    it.others.from(untransformed(compile) { true })
+                    runtime?.let { running -> it.others.from(untransformed(running, isHidden)) }
+                }
+            }
             it.output.set(project.layout.buildDirectory.file("ioc-classes/$directory.txt"))
         }
         val anchor = project.tasks.register("generate${name}IocGraph", GenerateGraphAnchor::class.java) {
@@ -276,6 +321,13 @@ class DiGradlePlugin : KotlinCompilerPluginSupportPlugin {
         }
     }
 
+    private fun registerHash(project: Project, from: String, to: String) {
+        project.dependencies.registerTransform(HashAbi::class.java) {
+            it.from.attribute(Attribute.of(ARTIFACT_TYPE, String::class.java), from)
+            it.to.attribute(Attribute.of(ARTIFACT_TYPE, String::class.java), to)
+        }
+    }
+
     private fun filesIf(project: Project, condition: Provider<Boolean>, files: Any): FileCollection {
         return project.files(project.provider { return@provider if (condition.get()) files else emptyList<Any>() })
     }
@@ -329,41 +381,51 @@ class DiGradlePlugin : KotlinCompilerPluginSupportPlugin {
         return project.files(sourceSets, variantSources(project, compilation.name))
     }
 
-    private fun hiddenClasspath(
-        project: Project,
-        compilation: KotlinCompilation<*>,
-        compile: Provider<Configuration>,
-        runtime: Provider<Configuration>
-    ): FileCollection {
+    private fun hiddenFrom(compile: Provider<Configuration>): (ComponentIdentifier) -> Boolean {
         val visible = lazy {
             return@lazy compile.get().incoming.resolutionResult.allComponents.map { it.id }.toSet()
         }
+        return { it !in visible.value }
+    }
+
+    private fun classpath(
+        project: Project,
+        configuration: Provider<Configuration>,
+        type: String?,
+        include: (ComponentIdentifier) -> Boolean
+    ): FileCollection {
         return project.files(
-            project.provider {
-                return@provider classes(runtime.get(), compilation) {
-                    return@classes it !in visible.value
-                }
-            }
+            project.provider { return@provider view(configuration.get(), type, include).files }
         )
     }
 
-    private fun classes(
-        configuration: Configuration,
-        compilation: KotlinCompilation<*>,
+    private fun untransformed(
+        configuration: Provider<Configuration>,
         include: (ComponentIdentifier) -> Boolean
-    ): FileCollection {
+    ): Provider<List<File>> {
+        val resolved = configuration.flatMap { view(it, null, include).artifacts.resolvedArtifacts }
+        return resolved.map { artifacts ->
+            val type = Attribute.of(ARTIFACT_TYPE, String::class.java)
+            return@map artifacts
+                .filter { it.variant.attributes.getAttribute(type) !in JVM_CLASSES }
+                .map { it.file }
+        }
+    }
+
+    private fun view(
+        configuration: Configuration,
+        type: String?,
+        include: (ComponentIdentifier) -> Boolean
+    ): ArtifactView {
         return configuration.incoming.artifactView { view ->
             view.componentFilter {
                 return@componentFilter include(it)
             }
-            if (compilation.platformType == KotlinPlatformType.androidJvm) {
+            if (type != null) {
                 view.attributes {
-                    it.attribute(
-                        Attribute.of("artifactType", String::class.java),
-                        "android-classes-jar"
-                    )
+                    it.attribute(Attribute.of(ARTIFACT_TYPE, String::class.java), type)
                 }
             }
-        }.files
+        }
     }
 }
