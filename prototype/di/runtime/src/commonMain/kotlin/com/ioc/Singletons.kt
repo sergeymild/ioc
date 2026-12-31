@@ -4,7 +4,7 @@ fun <T> singleton(name: String, create: () -> T): Lazy<T> {
     var creating = false
     return lazy {
         check(!creating) {
-            "$name is requested while it is being created. Do not read its Lazy in a constructor or init block."
+            requestedWhileCreated(name)
         }
         creating = true
         try {
@@ -13,4 +13,8 @@ fun <T> singleton(name: String, create: () -> T): Lazy<T> {
             creating = false
         }
     }
+}
+
+internal fun requestedWhileCreated(name: String): String {
+    return "$name is requested while it is being created. Do not read its Lazy in a constructor or init block."
 }

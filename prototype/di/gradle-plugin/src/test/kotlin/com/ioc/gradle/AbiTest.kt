@@ -8,8 +8,8 @@ import org.objectweb.asm.Opcodes
 class AbiTest {
     @Test
     fun `hashes unreadable metadata as is`() {
-        val first = checkNotNull(abi(unreadable("first").inputStream()))
-        val second = checkNotNull(abi(unreadable("second").inputStream()))
+        val first = checkNotNull(abi(unreadable("first").inputStream())).bytes
+        val second = checkNotNull(abi(unreadable("second").inputStream())).bytes
 
         assertFalse(first.contentEquals(second))
     }

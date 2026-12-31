@@ -1,0 +1,74 @@
+--- a/app/src/main/kotlin/bench/app/AppGraph.kt
++++ b/app/src/main/kotlin/bench/app/AppGraph.kt
+@@ -89,6 +89,7 @@
+ import bench.core.a1.impl.A1Service5Impl
+ import bench.core.a1.impl.A1Service6Impl
+ import bench.feature.f0.F0DetailViewModel
++import bench.feature.f0.F0EditViewModel
+ import bench.feature.f0.F0UseCase0
+ import bench.feature.f0.F0UseCase1
+ import bench.feature.f0.F0UseCase2
+@@ -330,4 +331,6 @@
+     open fun f2UseCase8(): F2UseCase8 = F2UseCase8(a1Service2)
+ 
+     fun f2ViewModel(state: SavedStateHandle): F2ViewModel = F2ViewModel(state, f2UseCase0(), f2UseCase1(), f2UseCase2, f2UseCase3())
++
++    fun f0EditViewModel(id: Long): F0EditViewModel = F0EditViewModel(id, f0UseCase0())
+ }
+--- a/app/src/main/kotlin/bench/app/MainActivity.kt
++++ b/app/src/main/kotlin/bench/app/MainActivity.kt
+@@ -4,6 +4,7 @@
+ import androidx.activity.ComponentActivity
+ import androidx.activity.compose.setContent
+ import bench.feature.f0.F0DetailScreen
++import bench.feature.f0.F0EditScreen
+ import bench.feature.f0.F0Screen
+ import bench.feature.f1.F1Screen
+ import bench.feature.f2.F2Screen
+@@ -23,6 +24,7 @@
+                 1 -> F0DetailScreen(7L, graph::f0DetailViewModel)
+                 2 -> F1Screen(graph::f1ViewModel)
+                 3 -> F2Screen(graph::f2ViewModel)
++                4 -> F0EditScreen(9L, graph::f0EditViewModel)
+             }
+         }
+     }
+--- /dev/null
++++ b/feature/f0/src/main/kotlin/bench/feature/f0/F0EditScreen.kt
+@@ -0,0 +1,14 @@
++package bench.feature.f0
++
++import androidx.compose.material3.Text
++import androidx.compose.runtime.Composable
++import androidx.lifecycle.viewmodel.compose.viewModel
++import bench.ui.Marks
++
++@Composable
++fun F0EditScreen(id: Long, factory: (Long) -> F0EditViewModel) {
++    val start = Marks.begin("di:viewModel")
++    val model = viewModel { factory(id) }
++    Marks.viewModel(start, model)
++    Text("${model.cost()}")
++}
+--- /dev/null
++++ b/feature/f0/src/main/kotlin/bench/feature/f0/F0EditViewModel.kt
+@@ -0,0 +1,19 @@
++package bench.feature.f0
++
++import androidx.lifecycle.ViewModel
++import bench.base.Node
++
++class F0EditViewModel(private val id: Long, private val f0UseCase0: F0UseCase0) : ViewModel(), Node {
++    override val dependencies: List<Any>
++        get() {
++            return listOf(id, f0UseCase0)
++        }
++
++    override fun cost(): Int {
++        return dependencies.size + salt()
++    }
++
++    private fun salt(): Int {
++        return 1
++    }
++}

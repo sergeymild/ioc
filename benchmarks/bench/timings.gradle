@@ -1,0 +1,37 @@
+import javax.inject.Inject
+import org.gradle.build.event.BuildEventsListenerRegistry
+import org.gradle.tooling.events.FinishEvent
+import org.gradle.tooling.events.OperationCompletionListener
+import org.gradle.tooling.events.task.TaskFinishEvent
+
+abstract class Timings implements BuildService<Params>, OperationCompletionListener {
+    interface Params extends BuildServiceParameters {
+        Property<String> getOutput()
+    }
+
+    @Override
+    void onFinish(FinishEvent event) {
+        if (event instanceof TaskFinishEvent) {
+            def time = event.result.endTime - event.result.startTime
+            new File(parameters.output.get()) << "${event.descriptor.taskPath} ${time}\n"
+        }
+    }
+}
+
+abstract class TimingsPlugin implements Plugin<Project> {
+    @Inject
+    abstract BuildEventsListenerRegistry getRegistry()
+
+    void apply(Project project) {
+        def service = project.gradle.sharedServices.registerIfAbsent("timings", Timings) {
+            parameters.output.set(new File(project.rootDir, "timings.txt").path)
+        }
+        registry.onTaskCompletion(service)
+    }
+}
+
+rootProject {
+    if (gradle.parent == null) {
+        apply plugin: TimingsPlugin
+    }
+}

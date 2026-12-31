@@ -1,0 +1,37 @@
+--- /dev/null
++++ b/feature/f0/src/main/kotlin/bench/feature/f0/F0Extra.kt
+@@ -0,0 +1,19 @@
++package bench.feature.f0
++
++import bench.base.Node
++import bench.core.a0.api.A0Service0
++
++class F0Extra(private val a0Service0: A0Service0) : Node {
++    override val dependencies: List<Any>
++        get() {
++            return listOf(a0Service0)
++        }
++
++    override fun cost(): Int {
++        return dependencies.size + salt()
++    }
++
++    private fun salt(): Int {
++        return 1
++    }
++}
+--- a/feature/f0/src/main/kotlin/bench/feature/f0/F0UseCase0.kt
++++ b/feature/f0/src/main/kotlin/bench/feature/f0/F0UseCase0.kt
+@@ -4,10 +4,10 @@
+ import bench.core.a0.api.A0Service0
+ import bench.ui.AppPreferences
+ 
+-class F0UseCase0(private val f0UseCase4: F0UseCase4, private val a0Service0: A0Service0, private val appPreferences: AppPreferences) : Node {
++class F0UseCase0(private val f0UseCase4: F0UseCase4, private val a0Service0: A0Service0, private val appPreferences: AppPreferences, private val f0Extra: F0Extra) : Node {
+     override val dependencies: List<Any>
+         get() {
+-            return listOf(f0UseCase4, a0Service0, appPreferences)
++            return listOf(f0UseCase4, a0Service0, appPreferences, f0Extra)
+         }
+ 
+     override fun cost(): Int {

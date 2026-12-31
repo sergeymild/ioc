@@ -1,0 +1,67 @@
+--- /dev/null
++++ b/core/a0/api/src/main/kotlin/bench/core/a0/api/ExtraService.kt
+@@ -0,0 +1,5 @@
++package bench.core.a0.api
++
++import bench.base.Node
++
++interface ExtraService : Node
+--- a/core/a0/impl/src/main/kotlin/bench/core/a0/impl/A0BindsModule.kt
++++ b/core/a0/impl/src/main/kotlin/bench/core/a0/impl/A0BindsModule.kt
+@@ -10,6 +10,7 @@
+ import bench.core.a0.api.A0Service5
+ import bench.core.a0.api.A0Service6
+ import bench.core.a0.api.A0Store
++import bench.core.a0.api.ExtraService
+ import dagger.Binds
+ import dagger.Module
+ import dagger.hilt.InstallIn
+@@ -46,4 +47,7 @@
+ 
+     @Binds
+     fun a0Service2Impl(implementation: A0Service2Impl): A0Service2
++
++    @Binds
++    fun extraServiceImpl(implementation: ExtraServiceImpl): ExtraService
+ }
+--- /dev/null
++++ b/core/a0/impl/src/main/kotlin/bench/core/a0/impl/ExtraServiceImpl.kt
+@@ -0,0 +1,19 @@
++package bench.core.a0.impl
++
++import bench.core.a0.api.ExtraService
++import javax.inject.Inject
++
++class ExtraServiceImpl @Inject constructor(private val a0Helper0: A0Helper0) : ExtraService {
++    override val dependencies: List<Any>
++        get() {
++            return listOf(a0Helper0)
++        }
++
++    override fun cost(): Int {
++        return dependencies.size + salt()
++    }
++
++    private fun salt(): Int {
++        return 1
++    }
++}
+--- a/feature/f0/src/main/kotlin/bench/feature/f0/F0UseCase0.kt
++++ b/feature/f0/src/main/kotlin/bench/feature/f0/F0UseCase0.kt
+@@ -2,13 +2,14 @@
+ 
+ import bench.base.Node
+ import bench.core.a0.api.A0Service0
++import bench.core.a0.api.ExtraService
+ import bench.ui.AppPreferences
+ import javax.inject.Inject
+ 
+-class F0UseCase0 @Inject constructor(private val f0UseCase4: F0UseCase4, private val a0Service0: A0Service0, private val appPreferences: AppPreferences) : Node {
++class F0UseCase0 @Inject constructor(private val f0UseCase4: F0UseCase4, private val a0Service0: A0Service0, private val appPreferences: AppPreferences, private val extraService: ExtraService) : Node {
+     override val dependencies: List<Any>
+         get() {
+-            return listOf(f0UseCase4, a0Service0, appPreferences)
++            return listOf(f0UseCase4, a0Service0, appPreferences, extraService)
+         }
+ 
+     override fun cost(): Int {

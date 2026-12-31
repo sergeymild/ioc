@@ -15,19 +15,26 @@ import org.objectweb.asm.Opcodes
 import org.objectweb.asm.tree.AnnotationNode
 import java.io.InputStream
 
-fun abi(input: InputStream): ByteArray? {
+internal val FILE_KINDS = setOf(2, 4, 5)
+
+class Abi(val bytes: ByteArray, val signature: String?, val kind: Int?, val data: List<String>)
+
+fun abi(input: InputStream): Abi? {
     val writer = ClassWriter(0)
     val visitor = AbiVisitor(writer)
     ClassReader(input).accept(visitor, ClassReader.SKIP_CODE or ClassReader.SKIP_DEBUG)
-    if (visitor.hidden) {
+    val values = visitor.metadata?.values.orEmpty().chunked(2).associate { it[0] as String to it[1] }
+    val kind = values["k"] as Int?
+    if (visitor.local || visitor.synthetic && kind !in FILE_KINDS) {
         return null
     }
-    val metadata = visitor.metadata ?: return writer.toByteArray()
-    return writer.toByteArray() + publicMetadata(metadata).toByteArray()
+    val filtered = visitor.metadata?.let { publicMetadata(values) }
+    val bytes = writer.toByteArray()
+    val full = if (filtered == null) bytes else bytes + filtered.toString().toByteArray()
+    return Abi(full, visitor.signature, kind, filtered?.data2?.toList().orEmpty())
 }
 
-private fun publicMetadata(annotation: AnnotationNode): String {
-    val values = annotation.values.chunked(2).associate { it[0] as String to it[1] }
+private fun publicMetadata(values: Map<String, Any?>): Metadata {
     val metadata = Metadata(
         kind = values["k"] as Int?,
         metadataVersion = (values["mv"] as List<*>?)?.map { it as Int }?.toIntArray(),
@@ -38,9 +45,9 @@ private fun publicMetadata(annotation: AnnotationNode): String {
         extraInt = values["xi"] as Int?
     )
     try {
-        return withoutPrivate(metadata).toString()
+        return withoutPrivate(metadata)
     } catch (e: IllegalArgumentException) {
-        return metadata.toString()
+        return metadata
     }
 }
 
@@ -53,6 +60,7 @@ private fun withoutPrivate(metadata: Metadata): Metadata {
     val container = when (parsed) {
         is KotlinClassMetadata.Class -> parsed.kmClass.also { it.localDelegatedProperties.clear() }
         is KotlinClassMetadata.FileFacade -> parsed.kmPackage.also { it.localDelegatedProperties.clear() }
+        is KotlinClassMetadata.MultiFileClassPart -> parsed.kmPackage.also { it.localDelegatedProperties.clear() }
         else -> return metadata
     }
     container.functions.removeAll { isPrivate(it.visibility) }
@@ -66,7 +74,11 @@ private fun isPrivate(visibility: Visibility): Boolean {
 }
 
 private class AbiVisitor(next: ClassVisitor) : ClassVisitor(Opcodes.ASM9, next) {
-    var hidden = false
+    var synthetic = false
+        private set
+    var local = false
+        private set
+    var signature: String? = null
         private set
     var metadata: AnnotationNode? = null
         private set
@@ -79,12 +91,13 @@ private class AbiVisitor(next: ClassVisitor) : ClassVisitor(Opcodes.ASM9, next) 
         superName: String?,
         interfaces: Array<out String>?
     ) {
-        hidden = access and Opcodes.ACC_SYNTHETIC != 0
+        synthetic = access and Opcodes.ACC_SYNTHETIC != 0
+        this.signature = signature
         super.visit(version, access, name, signature, superName, interfaces)
     }
 
     override fun visitOuterClass(owner: String, name: String?, descriptor: String?) {
-        hidden = true
+        local = true
     }
 
     override fun visitAnnotation(descriptor: String, visible: Boolean): AnnotationVisitor? {

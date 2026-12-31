@@ -15,6 +15,7 @@ This file is about the plugin itself. To use the library in code, read
 | `prototype/di/gradle-plugin` | the Gradle plugin and its TestKit tests |
 | `prototype/api`, `data`, `wiring`, `feature`, `profile`, `network`, `compose`, `routes`, `users`, `details`, `app` | the sample that uses the plugin |
 | `prototype/kmp-data`, `kmp-shared`, `kmp-desktop`, `kmp-ios`, `cmp-details` | the Kotlin and Compose Multiplatform sample, `kmp-ios` is the Xcode project |
+| `benchmarks` | the comparison with other DI frameworks, [benchmarks/README.md](benchmarks/README.md) |
 
 ## Commands
 

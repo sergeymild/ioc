@@ -1,0 +1,6 @@
+--------- beginning of main
+12-27 17:04:00.973  8531  8531 I DiBench : graph=130
+12-27 17:04:00.988  8531  8531 I DiBench : activity=137
+12-27 17:04:00.989  8531  8531 I DiBench : factory=86
+12-27 17:04:01.091  8531  8531 I DiBench : viewModel=275
+12-27 17:04:01.091  8531  8531 I DiBench : screen=102477

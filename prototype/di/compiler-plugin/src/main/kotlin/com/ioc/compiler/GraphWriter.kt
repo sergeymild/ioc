@@ -8,7 +8,6 @@ import org.jetbrains.kotlin.ir.builders.IrBuilderWithScope
 import org.jetbrains.kotlin.ir.builders.declarations.addField
 import org.jetbrains.kotlin.ir.builders.declarations.addFunction
 import org.jetbrains.kotlin.ir.builders.declarations.addValueParameter
-import org.jetbrains.kotlin.ir.builders.declarations.buildClass
 import org.jetbrains.kotlin.ir.builders.declarations.buildFun
 import org.jetbrains.kotlin.ir.builders.irBlockBody
 import org.jetbrains.kotlin.ir.builders.irCall
@@ -27,6 +26,11 @@ import org.jetbrains.kotlin.ir.builders.irAs
 import org.jetbrains.kotlin.ir.builders.irInt
 import org.jetbrains.kotlin.ir.builders.irBlock
 import org.jetbrains.kotlin.ir.builders.irBoolean
+import org.jetbrains.kotlin.ir.builders.IrBlockBodyBuilder
+import org.jetbrains.kotlin.ir.builders.irNotEquals
+import org.jetbrains.kotlin.ir.builders.irSetField
+import org.jetbrains.kotlin.ir.builders.irTemporary
+import org.jetbrains.kotlin.ir.expressions.impl.IrTryImpl
 import org.jetbrains.kotlin.ir.builders.declarations.addBackingField
 import org.jetbrains.kotlin.ir.builders.declarations.buildProperty
 import org.jetbrains.kotlin.ir.util.addChild
@@ -56,7 +60,6 @@ import org.jetbrains.kotlin.ir.types.IrSimpleType
 import org.jetbrains.kotlin.ir.types.IrType
 import org.jetbrains.kotlin.ir.types.typeOrFail
 import org.jetbrains.kotlin.ir.types.typeWith
-import org.jetbrains.kotlin.ir.util.createThisReceiverParameter
 import org.jetbrains.kotlin.ir.util.defaultType
 import org.jetbrains.kotlin.ir.util.getPropertyGetter
 import org.jetbrains.kotlin.ir.util.hasAnnotation
@@ -124,7 +127,8 @@ internal class GraphWriter(
         val instances = nodes
             .filter { it.source.named.declaration.hasAnnotation(SINGLETON) && !isViewModel(it.source.type) }
             .withIndex()
-            .associate { (index, node) -> node to holder(index, node) }
+            .associate { (index, node) -> node to IndexedValue(index, holder(index, node)) }
+        val locks = if (context.callsGraph && instances.isNotEmpty()) locksField() else null
         val throwing = function(ERROR)
         for ((requested, function) in functions) {
             val builder = DeclarationIrBuilder(context, function.symbol)
@@ -134,17 +138,21 @@ internal class GraphWriter(
                     val call = irCall(throwing)
                     call.arguments[0] = irString(failure.second)
                     +call
-                } else {
-                    val node = resolved.getValue(requested).second
-                    val instance = instances[node]
-                    +irReturn(
-                        when {
-                            instance != null -> lazyValue(irGetField(null, instance), node.source.type.defaultType)
-                            isViewModel(node.source.type) -> viewModel(node, function)
-                            else -> construct(node, screen = function.parameters.find { it.name.asString() == "screen" })
-                        }
-                    )
+                    return@irBlockBody
                 }
+                val node = resolved.getValue(requested).second
+                val instance = instances[node]
+                if (instance != null && locks != null) {
+                    singleton(instance, node, locks)
+                    return@irBlockBody
+                }
+                +irReturn(
+                    when {
+                        instance != null -> lazyValue(irGetField(null, instance.value), node.source.type.defaultType)
+                        isViewModel(node.source.type) -> viewModel(node, function)
+                        else -> construct(node, screen = function.parameters.find { it.name.asString() == "screen" })
+                    }
+                )
             }
         }
         if (context.callsGraph && finder.findClass(CONTEXT) != null) {
@@ -183,26 +191,41 @@ internal class GraphWriter(
 
     private fun holder(index: Int, node: Node): IrField {
         val title = "Singleton$$index$${graphFunction(Key(node.source.type.id, null))}"
-        val type = lazyClass.typeWith(node.source.type.defaultType)
+        val type = node.source.type.defaultType
         if (!context.callsGraph) {
-            return eagerField(title, type) { singletonOf(file, node) }
+            return eagerField(title, lazyClass.typeWith(type)) { singletonOf(node) }
         }
-        val holder = context.irFactory.buildClass {
+        val field = staticField(title, type.makeNullable())
+        field.makeVolatile(finder)
+        return field
+    }
+
+    private fun locksField(): IrField {
+        val locks = checkNotNull(finder.findClass(SINGLETON_LOCKS)).owner
+        val field = staticField("locks", locks.defaultType)
+        field.initialize { irCallConstructor(locks.constructors.single().symbol, emptyList()) }
+        return field
+    }
+
+    private fun staticField(title: String, type: IrType): IrField {
+        return graph.addField {
             name = Name.identifier(title)
-        }
-        holder.parent = graph
-        holder.superTypes = listOf(context.irBuiltIns.anyType)
-        holder.createThisReceiverParameter()
-        graph.declarations.add(holder)
-        val field = holder.addField {
-            name = Name.identifier("instance")
             this.type = type
             isStatic = true
-            isFinal = true
-            visibility = DescriptorVisibilities.PUBLIC
+            visibility = DescriptorVisibilities.PRIVATE
         }
-        field.initialize { singletonOf(holder, node) }
-        return field
+    }
+
+    private fun IrBlockBodyBuilder.singleton(instance: IndexedValue<IrField>, node: Node, locks: IrField) {
+        val lock = checkNotNull(locks.type.classOrNull).owner.functions.single { it.name.asString() == "lock" }
+        val locked: IrBuilderWithScope.() -> IrExpression = locked@{
+            val call = irCall(lock)
+            call.arguments[0] = irGetField(null, locks)
+            call.arguments[1] = irInt(instance.index)
+            call.arguments[2] = irString(node.source.title)
+            return@locked call
+        }
+        fillOnce(finder, instance.value, null, locked) { construct(node) }
     }
 
     private fun register(screens: IrSimpleFunction?) {
@@ -404,14 +427,42 @@ internal class GraphWriter(
         return call
     }
 
-    private fun IrBuilderWithScope.singletonOf(parent: IrDeclarationParent, node: Node): IrExpression {
+    private fun IrBuilderWithScope.singletonOf(node: Node): IrExpression {
         val type = node.source.type.defaultType
         val call = irCall(function(CREATE_SINGLETON), lazyClass.typeWith(type))
         call.typeArguments[0] = type
         call.arguments[0] = irString(node.source.title)
-        call.arguments[1] = lambda(this@GraphWriter.context, parent, type) { construct(node) }
+        call.arguments[1] = lambda(this@GraphWriter.context, file, type) { construct(node) }
         return call
     }
+}
+
+internal fun IrField.makeVolatile(finder: DeclarationFinder) {
+    val volatile = checkNotNull(finder.findClass(VOLATILE)).owner
+    annotations += IrAnnotationImpl.fromSymbolOwner(volatile.defaultType, volatile.constructors.single().symbol)
+}
+
+internal fun IrBlockBodyBuilder.fillOnce(
+    finder: DeclarationFinder,
+    field: IrField,
+    owner: IrValueParameter?,
+    lock: IrBuilderWithScope.() -> IrExpression,
+    value: IrBuilderWithScope.() -> IrExpression
+) {
+    val unit = context.irBuiltIns.unitType
+    val receiver = { owner?.let { irGet(it) } }
+    val found = irTemporary(irGetField(receiver(), field))
+    +irIfThen(unit, irNotEquals(irGet(found), irNull()), irReturn(irGet(found)))
+    val locked = irTemporary(lock())
+    val lockClass = checkNotNull(finder.findClass(REENTRANT_LOCK)).owner
+    val release = irCall(lockClass.functions.single { it.name.asString() == "unlock" })
+    release.arguments[0] = irGet(locked)
+    val filled = IrTryImpl(startOffset, endOffset, unit)
+    val empty = irEqualsNull(irGetField(receiver(), field))
+    filled.tryResult = irIfThen(unit, empty, irSetField(receiver(), field, value()))
+    filled.finallyExpression = release
+    +filled
+    +irReturn(irGetField(receiver(), field))
 }
 
 internal fun IrBuilderWithScope.lazyOf(

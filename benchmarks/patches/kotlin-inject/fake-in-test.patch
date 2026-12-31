@@ -1,0 +1,73 @@
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -60,4 +60,6 @@
+     implementation("software.amazon.lastmile.kotlin.inject.anvil:runtime-optional:0.1.7")
+     ksp("me.tatarka.inject:kotlin-inject-compiler-ksp:0.9.0")
+     ksp("software.amazon.lastmile.kotlin.inject.anvil:compiler:0.1.7")
++    kspTest("me.tatarka.inject:kotlin-inject-compiler-ksp:0.9.0")
++    kspTest("software.amazon.lastmile.kotlin.inject.anvil:compiler:0.1.7")
+ }
+--- /dev/null
++++ b/app/src/test/kotlin/bench/app/FakeA0Service0.kt
+@@ -0,0 +1,18 @@
++package bench.app
++
++import bench.core.a0.api.A0Service0
++
++class FakeA0Service0 : A0Service0 {
++    override val dependencies: List<Any>
++        get() {
++            return listOf()
++        }
++
++    override fun cost(): Int {
++        return dependencies.size + salt()
++    }
++
++    private fun salt(): Int {
++        return 1
++    }
++}
+--- /dev/null
++++ b/app/src/test/kotlin/bench/app/FakeTest.kt
+@@ -0,0 +1,18 @@
++package bench.app
++
++import org.junit.Assert.assertTrue
++import org.junit.Test
++import org.junit.runner.RunWith
++import org.robolectric.RobolectricTestRunner
++import org.robolectric.RuntimeEnvironment
++
++@RunWith(RobolectricTestRunner::class)
++class FakeTest {
++    @Test
++    fun `gets the fake`() {
++        val application = RuntimeEnvironment.getApplication() as App
++        application.component = TestComponent::class.create(application)
++        val model = open(0)
++        assertTrue(describe(listOf(model)).contains("FakeA0Service0"))
++    }
++}
+--- /dev/null
++++ b/app/src/test/kotlin/bench/app/TestComponent.kt
+@@ -0,0 +1,19 @@
++package bench.app
++
++import android.content.Context
++import bench.core.a0.api.A0Service0
++import bench.core.a0.impl.A0Service0Impl
++import me.tatarka.inject.annotations.Provides
++import software.amazon.lastmile.kotlin.inject.anvil.AppScope
++import software.amazon.lastmile.kotlin.inject.anvil.MergeComponent
++import software.amazon.lastmile.kotlin.inject.anvil.SingleIn
++
++@MergeComponent(AppScope::class, exclude = [A0Service0Impl::class])
++@SingleIn(AppScope::class)
++abstract class TestComponent(@get:Provides val context: Context) : Factories {
++    @Provides
++    @SingleIn(AppScope::class)
++    fun fake(): A0Service0 {
++        return FakeA0Service0()
++    }
++}

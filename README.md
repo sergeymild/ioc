@@ -1230,6 +1230,54 @@ Kotlin Multiplatform modules in `build/ioc/<target>/<compilation>/`:
 
 `--info` also prints `index.txt` to the build log.
 
+## Compared with other DI frameworks
+
+[benchmarks/](benchmarks) generates one Android app, writes it once per framework the way the docs
+of that framework recommend, and measures it. The table below shows the medians for the `medium`
+project: 30 Gradle modules, 600 injectable classes, 10 screens, a longest chain of 15 classes.
+"None" is the same app wired by hand. All numbers, with their spread and two other sizes, are in
+[RESULTS.md](benchmarks/RESULTS.md). `ioc` is the unreleased state after 0.2, Koin Annotations uses
+the beta 1.3.0-Beta1 of its compiler plugin.
+
+| | None | ioc | Dagger | Hilt | Koin | Koin Annotations | Metro | kotlin-inject |
+|---|---|---|---|---|---|---|---|---|
+| Added or changed lines per class | 1.08 | 0.70 | 2.08 | 2.02 | 1.17 | 1.42 | 1.96 | 2.00 |
+| Clean build, s | 3.1 | 3.3 | 8.3 | 9.2 | 3.7 | 3.5 | 5.1 | 4.8 |
+| Build after a new constructor parameter, s | 1.1 | 1.2 | 2.5 | 2.5 | 0.8 | 1.0 | 1.5 | 1.4 |
+| Build after a new public class, s | 0.6 | 0.8 | 0.8 | 0.9 | 0.7 | 1.0 | 0.9 | 1.1 |
+| Start-up steps that contain DI, difference to none, ms | - | -0.4 | -0.2 | +0.4 | +6.2 | +7.7 | +0.9 | +0.4 |
+| Release APK, difference to none, KB | - | +0 | +1 | +7 | +499 | +483 | +22 | +0 |
+| Its dex files, difference to none, KB | - | +6 | -0.4 | +6 | +308 | +294 | +43 | +7 |
+| Missing binding is found | compile | compile | compile | compile | run time, or a `verify()` test | compile | compile | compile |
+| Second implementation is found | n/a | compile | compile | compile | not detected | not detected | compile | compile |
+
+The start-up steps also hold work of Android, on this phone they take about 25 ms without DI, so the
+table shows the difference. Less than 1 ms is within the spread. With None, Dagger and kotlin-inject
+one step is left out: they take the factory of the ViewModel from the graph while Compose runs. The
+code in an APK grows in steps of 16 KB, small differences show only in the dex files.
+
+What `ioc` does well here:
+
+- It needs the least code: implementations and constructors are found without an annotation.
+- A clean build takes about as long as without DI, as with both Koin variants. With Dagger and Hilt
+  it takes more than twice as long.
+- It adds nothing measurable to a cold start: 146 ms, without DI 145 ms, with Dagger 147 ms.
+- Every mistake that was tried is a compile error, as with Dagger, Hilt, Metro and kotlin-inject.
+
+What it pays:
+
+- A build after a new public class takes about 0.2 s longer than without DI, with 600 classes and
+  with 3000.
+- The wiring is not visible in a class, look into [the generated report](#look-at-the-result).
+
+The classes of the generated app have almost no code, so DI weighs more in it than in a real one.
+Compare the differences to "None", not the ratios. The builds of "None" and `ioc` were measured again
+one to two days after the others, and "None" was then up to 0.4 s faster than before, so differences
+of that size to the other frameworks say nothing. Start-up was measured on one phone, an ASUS ROG
+Phone 7 with Android 15, 30 cold starts per variant, with the apps as the system installs them and
+not fully compiled ahead of time. [benchmarks/README.md](benchmarks/README.md) says how it is
+measured and where it can be unfair.
+
 ## Limitations
 
 - Never read a `Lazy` in a constructor or `init` block. Inside a cycle of `@Singleton` classes

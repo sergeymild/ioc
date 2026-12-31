@@ -1,0 +1,76 @@
+--- a/app/src/main/kotlin/bench/app/Factories.kt
++++ b/app/src/main/kotlin/bench/app/Factories.kt
+@@ -2,6 +2,7 @@
+ 
+ import androidx.lifecycle.SavedStateHandle
+ import bench.feature.f0.F0DetailViewModel
++import bench.feature.f0.F0EditViewModel
+ import bench.feature.f0.F0ViewModel
+ import bench.feature.f1.F1ViewModel
+ import bench.feature.f2.F2ViewModel
+@@ -11,4 +12,5 @@
+     val f0DetailViewModel: (Long) -> F0DetailViewModel
+     val f1ViewModel: (SavedStateHandle) -> F1ViewModel
+     val f2ViewModel: (SavedStateHandle) -> F2ViewModel
++    val f0EditViewModel: (Long) -> F0EditViewModel
+ }
+--- a/app/src/main/kotlin/bench/app/MainActivity.kt
++++ b/app/src/main/kotlin/bench/app/MainActivity.kt
+@@ -4,6 +4,7 @@
+ import androidx.activity.ComponentActivity
+ import androidx.activity.compose.setContent
+ import bench.feature.f0.F0DetailScreen
++import bench.feature.f0.F0EditScreen
+ import bench.feature.f0.F0Screen
+ import bench.feature.f1.F1Screen
+ import bench.feature.f2.F2Screen
+@@ -23,6 +24,7 @@
+                 1 -> F0DetailScreen(7L, component.f0DetailViewModel)
+                 2 -> F1Screen(component.f1ViewModel)
+                 3 -> F2Screen(component.f2ViewModel)
++                4 -> F0EditScreen(9L, component.f0EditViewModel)
+             }
+         }
+     }
+--- /dev/null
++++ b/feature/f0/src/main/kotlin/bench/feature/f0/F0EditScreen.kt
+@@ -0,0 +1,14 @@
++package bench.feature.f0
++
++import androidx.compose.material3.Text
++import androidx.compose.runtime.Composable
++import androidx.lifecycle.viewmodel.compose.viewModel
++import bench.ui.Marks
++
++@Composable
++fun F0EditScreen(id: Long, factory: (Long) -> F0EditViewModel) {
++    val start = Marks.begin("di:viewModel")
++    val model = viewModel { factory(id) }
++    Marks.viewModel(start, model)
++    Text("${model.cost()}")
++}
+--- /dev/null
++++ b/feature/f0/src/main/kotlin/bench/feature/f0/F0EditViewModel.kt
+@@ -0,0 +1,22 @@
++package bench.feature.f0
++
++import androidx.lifecycle.ViewModel
++import bench.base.Node
++import me.tatarka.inject.annotations.Assisted
++import me.tatarka.inject.annotations.Inject
++
++@Inject
++class F0EditViewModel(@Assisted private val id: Long, private val f0UseCase0: F0UseCase0) : ViewModel(), Node {
++    override val dependencies: List<Any>
++        get() {
++            return listOf(id, f0UseCase0)
++        }
++
++    override fun cost(): Int {
++        return dependencies.size + salt()
++    }
++
++    private fun salt(): Int {
++        return 1
++    }
++}

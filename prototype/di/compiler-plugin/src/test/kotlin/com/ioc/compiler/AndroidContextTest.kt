@@ -357,6 +357,46 @@ class AndroidContextTest {
     }
 
     @Test
+    fun `creates a field of an Application again on another thread after its constructor threw`() {
+        val result = build(
+            """
+            import android.app.Application
+
+            object Counter {
+                @JvmField
+                var created = 0
+            }
+
+            class Repo {
+                init {
+                    Counter.created++
+                    check(Counter.created > 1) { "first" }
+                }
+            }
+
+            class App : Application() {
+                @Inject
+                lateinit var repo: Repo
+            }
+
+            fun run(): List<Any?> {
+                val app = App()
+                val failure = runCatching { app.repo }.exceptionOrNull()?.message
+                var repo: Repo? = null
+                val reader = kotlin.concurrent.thread(isDaemon = true) { repo = app.repo }
+                reader.join(5000)
+                return listOf(failure, reader.isAlive, repo != null, Counter.created)
+            }
+            """
+        )
+        assertEquals(result.messages, KotlinCompilation.ExitCode.OK, result.exitCode)
+        val urls = arrayOf(result.outputDirectory.toURI().toURL(), android.outputDirectory.toURI().toURL())
+        val loader = URLClassLoader(urls, javaClass.classLoader)
+
+        assertEquals(listOf("first", false, true, 2), loader.loadClass("test.TestKt").getMethod("run").invoke(null))
+    }
+
+    @Test
     fun `fills a field of an Application that a base class reads in its constructor`() {
         val result = build(
             """
@@ -410,6 +450,52 @@ class AndroidContextTest {
         val loader = URLClassLoader(urls, javaClass.classLoader)
 
         assertEquals(listOf(true, 1, true), loader.loadClass("test.TestKt").getMethod("run").invoke(null))
+    }
+
+    @Test
+    fun `keeps a field of an Application without a Lazy, a lambda or a class`() {
+        val result = build(
+            """
+            import android.app.Application
+
+            object Counter {
+                @JvmField
+                var created = 0
+            }
+
+            class Repo {
+                init {
+                    Counter.created++
+                }
+            }
+
+            class App : Application() {
+                @Inject
+                lateinit var repo: Repo
+            }
+
+            fun run(): List<Any> {
+                val app = App()
+                val own = Repo()
+                app.repo = own
+                app.onCreate()
+                return listOf(app.repo === own, Counter.created)
+            }
+            """
+        )
+        assertEquals(result.messages, KotlinCompilation.ExitCode.OK, result.exitCode)
+        val urls = arrayOf(result.outputDirectory.toURI().toURL(), android.outputDirectory.toURI().toURL())
+        val loader = URLClassLoader(urls, javaClass.classLoader)
+        val app = loader.loadClass("test.App")
+
+        assertEquals(listOf(true, 1), loader.loadClass("test.TestKt").getMethod("run").invoke(null))
+        assertEquals(
+            listOf("java.util.concurrent.locks.ReentrantLock", "test.Repo"),
+            app.declaredFields.map { it.type.name }.sorted()
+        )
+        assertEquals(emptyList<String>(), app.declaredMethods.map { it.name }.filter { "lambda" in it })
+        val classes = File(result.outputDirectory, "test").list().orEmpty()
+        assertEquals(emptyList<String>(), classes.filter { it.startsWith("App$") })
     }
 
     @Test

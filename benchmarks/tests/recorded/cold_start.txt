@@ -1,0 +1,7 @@
+Starting: Intent { cmp=bench.none/bench.app.MainActivity }
+Status: ok
+LaunchState: COLD
+Activity: bench.none/bench.app.MainActivity
+TotalTime: 229
+WaitTime: 231
+Complete

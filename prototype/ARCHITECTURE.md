@@ -29,7 +29,7 @@ warning.
 
 ```mermaid
 flowchart TD
-    A["Gradle: hash*IocClasses, ABI hash of the classpath (graph only)"] --> B["Gradle: generate*IocGraph writes IocGraph.kt (graph only)"]
+    A["Gradle: hash*IocClasses, ABI hash of what the graph can reach (graph only)"] --> B["Gradle: generate*IocGraph writes IocGraph.kt (graph only)"]
     B --> C["kotlinc, FIR: IndexFirGenerator declares ioc.index entries"]
     C --> D["IR: IndexIrExtension fills the entries"]
     D --> E["IR: Injections rewrites @Inject to calls of Graph"]
@@ -77,7 +77,7 @@ graph, which breaks per-library caches. So one check, `callsGraph` in
 |---|---|---|
 | A field | `Graph.f()` | `Registry.get(key, type, place) as T` |
 | The graph module | functions of `Graph` | the same, and a property that publishes them in [Registry](di/runtime/src/nativeMain/kotlin/com/ioc/Registry.kt) |
-| `@Singleton` holder | static field of a nested class | private top-level property |
+| `@Singleton` holder | static field of `Graph` | private top-level property with a `Lazy` |
 
 The key is the name of the `Graph` function. A function of the registry takes the
 `ViewModelStoreOwner` of a ViewModel and the values of `inject()`, `null` where there are none. The screen list is registered
@@ -312,27 +312,54 @@ incremental compilation would not rebuild it. So `IocGraph.kt` holds a constant 
 
 - the source files of the compilation and of its associated compilations, with the Java and
   generated sources of Android variants ([VariantSources.kt](di/gradle-plugin/src/main/kotlin/com/ioc/gradle/VariantSources.kt));
-- the hash of the classpath, including hidden modules.
+- the hash of the classes of the classpath, including hidden modules, that the graph can reach.
 
 The classpath hash is an ABI hash, `abi` in
 [Abi.kt](di/gradle-plugin/src/main/kotlin/com/ioc/gradle/Abi.kt). It drops method bodies,
-debug data, private and synthetic members and local classes. A changed method body in a library
-does not recompile the app. A changed constructor or annotation does.
+debug data, private and synthetic members, local classes and synthetic classes, except the file
+classes with declarations: a part of a `@JvmMultifileClass` file and a `@file:JvmSynthetic` file.
+A changed method body in a library does not recompile the app. A changed constructor or annotation
+does.
 
-`abi` runs in `HashAbi`, a cacheable artifact transform: one jar or class directory in, the hashes
-of its classes out. The `hash...IocClasses` task sorts the hashes of all of them and hashes the
-list. So only an artifact whose compile classpath snapshot changed is parsed again, and libraries
-are parsed once. An Android compilation takes `android-classes-jar` as the input. A native
+`abi` runs in `HashAbi`, a cacheable artifact transform: one jar or class directory in, a record of
+each class out ([Reach.kt](di/gradle-plugin/src/main/kotlin/com/ioc/gradle/Reach.kt)): name, ABI hash,
+supertypes, the class names it mentions and whether it is a root. The `hash...IocClasses` task finds
+the records that the graph can reach and hashes their sorted names and hashes. So only an artifact
+whose compile classpath snapshot changed is parsed again, and libraries are parsed once. An Android
+compilation takes `android-classes-jar` as the input. A native
 compilation has no class files and hashes an empty list.
 
 Gradle leaves an artifact that no transform takes out of the view without an error. So in a JVM
 compilation the artifacts of other types (`zip`, `test-jar`, a custom `type`) are hashed by the
 task itself, on every run.
 
-A new public class is a change too, also one that nothing injects, because it may be a new
-implementation. After it the build of the app runs extra work: `HashAbi` parses the changed module,
-the `hash...IocClasses` task of the graph compilation hashes the list again, and the module with
-the graph is compiled again.
+Reached are:
+
+- the roots: classes that mention anything of `com.ioc`, so annotated classes and all index
+  entries, and every Kotlin file class, with the facade and the parts of a multifile class
+  (top-level functions, properties and typealiases);
+- every class whose simple name is a word of the sources of the compilation, and every class
+  without a package, with their subclasses;
+- every class that a reached class mentions in its signatures, annotations or metadata, and its
+  subclasses, because implementations are found without annotations. `java.lang.Object` and
+  `java.lang.Enum` are left out, an enum is reached through its interfaces;
+- the supertypes and outer classes of a reached class, without their other subclasses;
+- every subclass of a supertype that is not on the classpath, such as a class of the JDK or of
+  `android.jar`, because it may hide any interface.
+
+It is more than the graph reads, on purpose: a stale graph is worse than an extra rebuild. So a
+new exception, `Parcelable`, subclass of a class of the JDK or Android, or file with top-level
+declarations changes the hash, even if nothing uses it. The task reads only its inputs and never
+the result of the last graph, so it works with the build cache. It reads the sources, so it runs
+after a source change too.
+
+A known limit: an enum is not reached through the interfaces of `java.lang.Enum`. Where a graph
+asks for `java.io.Serializable` or `java.lang.constant.Constable` itself, a new enum does not
+rebuild the graph, so its error, or its name in the message of a test graph, appears only when
+something else rebuilds it. What the graph creates is never affected.
+
+A new class that nothing reaches leaves `IocGraph.kt` as it was. The compile task of the app
+still runs when its classpath changes, as without the plugin, but it compiles nothing.
 
 ## Test graphs
 
@@ -386,10 +413,10 @@ code (`@Config(application = ...)`) or an instance that Android never attached.
 An `Application` subclass is constructed before there is a context, so `Injections` does not fill
 its fields in an initializer. Their getters fill them on the first read, like ViewModel fields,
 and calls of the getters are put at the start of `onCreate`, which is declared if the class only
-inherits it. Every field has a `lazy` of its own that creates the value, so threads that read it
-at once get one object, and one field does not block another. The getter creates the `lazy` too
-when a base class constructor reads the field before the initializer has run. The filled field is
-`@Volatile`.
+inherits it. Every field has a `ReentrantLock` of its own beside it: the getter checks the field,
+takes the lock and checks again, so threads that read it at once get one object, and one field does
+not block another. The getter creates the lock too when a base class constructor reads the field
+before the initializer has run. The field is `@Volatile`.
 
 **The context of a screen.** `@ScreenContext` is a qualifier of the runtime, and a request for
 `android.content.Context` with it, without a provider in the project, is answered by the place
@@ -420,10 +447,15 @@ argument.
   again, a `MutableContextWrapper` with a new base. A `Lazy` field is the `ScreenValue` itself, so
   the context is taken at `value`. A value set by hand wins over both.
 
-**@Singleton.** On a class or a provider function. On the JVM a nested class of `Graph` per singleton, with a static holder field, on native a property (see the table above). The holder
-is made by `singleton()` ([Singletons.kt](di/runtime/src/commonMain/kotlin/com/ioc/Singletons.kt)), a small wrapper over `kotlin.lazy`. The function returns its value. One instance per
-process, created on first use. The wrapper detects that an object is requested while it is being
-created and throws `IllegalStateException`. After an exception the next access tries again.
+**@Singleton.** On a class or a provider function. One instance per process, created on first use.
+On the JVM it is a private static `@Volatile` field of `Graph`: the function returns it when it is
+set, else takes the lock of this singleton, checks the field again and creates the object. No class
+or lambda is added per singleton.
+[SingletonLocks](di/runtime/src/jvmMain/kotlin/com/ioc/SingletonLocks.kt) creates a lock at the
+first creation, so a slow singleton does not block another one. On native it is a property with
+`singleton()` ([Singletons.kt](di/runtime/src/commonMain/kotlin/com/ioc/Singletons.kt)), a small
+wrapper over `kotlin.lazy` (see the table above). Both detect that an object is requested while it
+is being created and throw `IllegalStateException`. After an exception the next access tries again.
 
 **Lazy.** A second function per key returns `lazy { <the ordinary function> }`. `Graph`
 resolves what is behind a `Lazy` after the rest, so it does not count as a cycle.

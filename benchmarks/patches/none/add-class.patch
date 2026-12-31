@@ -1,0 +1,63 @@
+--- a/app/src/main/kotlin/bench/app/AppGraph.kt
++++ b/app/src/main/kotlin/bench/app/AppGraph.kt
+@@ -89,6 +89,7 @@
+ import bench.core.a1.impl.A1Service5Impl
+ import bench.core.a1.impl.A1Service6Impl
+ import bench.feature.f0.F0DetailViewModel
++import bench.feature.f0.F0Extra
+ import bench.feature.f0.F0UseCase0
+ import bench.feature.f0.F0UseCase1
+ import bench.feature.f0.F0UseCase2
+@@ -271,7 +272,7 @@
+ 
+     open val a1Service5: A1Service5 by lazy { A1Service5Impl(a0Service1, a1Helper6(), a1Helper1()) }
+ 
+-    open fun f0UseCase0(): F0UseCase0 = F0UseCase0(f0UseCase4(), a0Service0, appPreferences)
++    open fun f0UseCase0(): F0UseCase0 = F0UseCase0(f0UseCase4(), a0Service0, appPreferences, f0Extra())
+ 
+     open fun f0UseCase1(): F0UseCase1 = F0UseCase1(a0Service2, a0Service0)
+ 
+@@ -330,4 +331,6 @@
+     open fun f2UseCase8(): F2UseCase8 = F2UseCase8(a1Service2)
+ 
+     fun f2ViewModel(state: SavedStateHandle): F2ViewModel = F2ViewModel(state, f2UseCase0(), f2UseCase1(), f2UseCase2, f2UseCase3())
++
++    open fun f0Extra(): F0Extra = F0Extra(a0Service0)
+ }
+--- /dev/null
++++ b/feature/f0/src/main/kotlin/bench/feature/f0/F0Extra.kt
+@@ -0,0 +1,19 @@
++package bench.feature.f0
++
++import bench.base.Node
++import bench.core.a0.api.A0Service0
++
++class F0Extra(private val a0Service0: A0Service0) : Node {
++    override val dependencies: List<Any>
++        get() {
++            return listOf(a0Service0)
++        }
++
++    override fun cost(): Int {
++        return dependencies.size + salt()
++    }
++
++    private fun salt(): Int {
++        return 1
++    }
++}
+--- a/feature/f0/src/main/kotlin/bench/feature/f0/F0UseCase0.kt
++++ b/feature/f0/src/main/kotlin/bench/feature/f0/F0UseCase0.kt
+@@ -4,10 +4,10 @@
+ import bench.core.a0.api.A0Service0
+ import bench.ui.AppPreferences
+ 
+-class F0UseCase0(private val f0UseCase4: F0UseCase4, private val a0Service0: A0Service0, private val appPreferences: AppPreferences) : Node {
++class F0UseCase0(private val f0UseCase4: F0UseCase4, private val a0Service0: A0Service0, private val appPreferences: AppPreferences, private val f0Extra: F0Extra) : Node {
+     override val dependencies: List<Any>
+         get() {
+-            return listOf(f0UseCase4, a0Service0, appPreferences)
++            return listOf(f0UseCase4, a0Service0, appPreferences, f0Extra)
+         }
+ 
+     override fun cost(): Int {

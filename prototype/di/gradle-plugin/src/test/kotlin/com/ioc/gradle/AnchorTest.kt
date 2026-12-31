@@ -53,15 +53,15 @@ class AnchorTest {
     }
 
     @Test
-    fun `does not hash the classpath again after a source change`() {
+    fun `does not parse the classpath again after a source change`() {
         project.write("app/src/main/kotlin/Sample.kt", "package fixture.app\n\nclass Sample")
         project.compile()
 
         project.write("app/src/main/kotlin/Sample.kt", "package fixture.app\n\nclass Sample(val id: Int)")
-        val result = project.compile()
+        val result = project.compile("--info")
 
         assertEquals(TaskOutcome.SUCCESS, result.task(":app:generateMainIocGraph")?.outcome)
-        assertEquals(TaskOutcome.UP_TO_DATE, result.task(":app:hashMainIocClasses")?.outcome)
+        assertEquals(emptyList<String>(), result.output.lines().filter { it.endsWith(" with HashAbi") })
     }
 
     @Test
@@ -160,6 +160,7 @@ class AnchorTest {
     }
 
     private fun holder(declaration: String) {
+        project.write("data/src/main/kotlin/HolderUse.kt", "package fixture.data\n\nfun use(holder: Holder?) {\n}")
         project.write("data/src/main/kotlin/Holder.kt", "package fixture.data\n\n@com.ioc.Qualifier\nannotation class Of<T>\n\n$declaration")
     }
 

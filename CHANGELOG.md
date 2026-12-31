@@ -4,6 +4,13 @@
 
 - An incremental build after a change in a module is faster: only that module is read again, not
   every library on the classpath.
+- On the JVM and Android a `@Singleton` is a static field of the graph, without a holder class, a
+  `Lazy` and a lambda per singleton. The `@Inject` fields of an `Application` subclass have no
+  `Lazy` either.
+- A change in a module that the graph cannot reach, such as a new class that implements nothing, no
+  longer compiles the module with the graph again. A new exception, `Parcelable`, subclass of a
+  JDK or Android class or file with top-level declarations still does.
+- [benchmarks/](benchmarks) compares the library with Dagger, Hilt, Koin, Metro and kotlin-inject.
 
 ## 0.2
 

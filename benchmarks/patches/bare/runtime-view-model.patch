@@ -1,0 +1,55 @@
+--- a/app/src/main/kotlin/bench/app/MainActivity.kt
++++ b/app/src/main/kotlin/bench/app/MainActivity.kt
+@@ -4,6 +4,7 @@
+ import androidx.activity.ComponentActivity
+ import androidx.activity.compose.setContent
+ import bench.feature.f0.F0DetailScreen
++import bench.feature.f0.F0EditScreen
+ import bench.feature.f0.F0Screen
+ import bench.feature.f1.F1Screen
+ import bench.feature.f2.F2Screen
+@@ -22,6 +23,7 @@
+                 1 -> F0DetailScreen(7L)
+                 2 -> F1Screen()
+                 3 -> F2Screen()
++                4 -> F0EditScreen(9L)
+             }
+         }
+     }
+--- /dev/null
++++ b/feature/f0/src/main/kotlin/bench/feature/f0/F0EditScreen.kt
+@@ -0,0 +1,12 @@
++package bench.feature.f0
++
++import androidx.compose.material3.Text
++import androidx.compose.runtime.Composable
++import bench.ui.Marks
++
++@Composable
++fun F0EditScreen(id: Long) {
++    val start = Marks.begin("di:viewModel")
++    Marks.viewModel(start, model)
++    Text("${model.cost()}")
++}
+--- /dev/null
++++ b/feature/f0/src/main/kotlin/bench/feature/f0/F0EditViewModel.kt
+@@ -0,0 +1,19 @@
++package bench.feature.f0
++
++import androidx.lifecycle.ViewModel
++import bench.base.Node
++
++class F0EditViewModel(private val id: Long, private val f0UseCase0: F0UseCase0) : ViewModel(), Node {
++    override val dependencies: List<Any>
++        get() {
++            return listOf(id, f0UseCase0)
++        }
++
++    override fun cost(): Int {
++        return dependencies.size + salt()
++    }
++
++    private fun salt(): Int {
++        return 1
++    }
++}

@@ -74,7 +74,7 @@ abstract class HashAbi : TransformAction<TransformParameters.None> {
     abstract val artifact: Provider<FileSystemLocation>
 
     override fun transform(outputs: TransformOutputs) {
-        outputs.file("abi.txt").writeText(abiHashes(artifact.get().asFile).joinToString("\n"))
+        outputs.file("classes.txt").writeText(classLines(artifact.get().asFile).joinToString("\n"))
     }
 }
 
@@ -88,12 +88,18 @@ abstract class HashClasses : DefaultTask() {
     @get:PathSensitive(PathSensitivity.NONE)
     abstract val others: ConfigurableFileCollection
 
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val sources: ConfigurableFileCollection
+
     @get:OutputFile
     abstract val output: RegularFileProperty
 
     @TaskAction
     fun generate() {
-        val hashes = artifacts.files.flatMap { it.readLines() } + others.files.flatMap { abiHashes(it) }
+        val lines = artifacts.files.flatMap { it.readLines() } + others.files.flatMap { classLines(it) }
+        val named = sources.asFileTree.files.flatMap { sourceNames(it.readText()).toList() }.toSet()
+        val hashes = reachable(lines.map { ClassRecord.parse(it) }, named).map { "${it.name} ${it.hash}" }
         output.get().asFile.writeText(hash(hashes.sorted().joinToString("\n").byteInputStream()))
     }
 }
@@ -149,28 +155,28 @@ abstract class GenerateGraphAnchor : DefaultTask() {
     }
 }
 
-private fun abiHashes(entry: File): List<String> {
-    val hashes = mutableListOf<String>()
+private fun classLines(entry: File): List<String> {
+    val lines = mutableListOf<String>()
     if (entry.isFile) {
         ZipFile(entry).use { zip ->
             zip.entries().asSequence()
                 .filter { it.name.endsWith(".class") }
-                .forEach { addAbiHash(zip.getInputStream(it), hashes) }
+                .forEach { addClassLine(zip.getInputStream(it), lines) }
         }
     } else {
         entry.walk()
             .filter { it.extension == "class" }
-            .forEach { addAbiHash(it.inputStream(), hashes) }
+            .forEach { addClassLine(it.inputStream(), lines) }
     }
-    return hashes
+    return lines
 }
 
-private fun addAbiHash(input: InputStream, hashes: MutableList<String>) {
-    val bytes = input.use { abi(it) } ?: return
-    hashes.add(hash(bytes.inputStream()))
+private fun addClassLine(input: InputStream, lines: MutableList<String>) {
+    val record = input.use { classRecord(it.readBytes()) } ?: return
+    lines.add(record.line())
 }
 
-private fun hash(input: InputStream): String {
+internal fun hash(input: InputStream): String {
     val digest = MessageDigest.getInstance("SHA-256")
     input.use { it.copyTo(DigestOutputStream(OutputStream.nullOutputStream(), digest)) }
     return digest.digest().joinToString("") { "%02x".format(it) }
@@ -250,6 +256,13 @@ class DiGradlePlugin : KotlinCompilerPluginSupportPlugin {
         val android = kotlinCompilation.platformType == KotlinPlatformType.androidJvm
         val classes = ANDROID_CLASSES.takeIf { android }
         val isHidden = hiddenFrom(compile)
+        val sources = sources(project, kotlinCompilation)
+        val compiled = project.files(
+            sources,
+            project.provider {
+                return@provider kotlinCompilation.associatedCompilations.map { main -> sources(project, main) }
+            }
+        )
         val hidden = runtime?.let { classpath(project, it, classes, isHidden) } ?: project.files()
         val classesHash = project.tasks.register("hash${name}IocClasses", HashClasses::class.java) {
             if (!native) {
@@ -260,17 +273,12 @@ class DiGradlePlugin : KotlinCompilerPluginSupportPlugin {
                     it.others.from(untransformed(compile) { true })
                     runtime?.let { running -> it.others.from(untransformed(running, isHidden)) }
                 }
+                it.sources.from(compiled)
             }
             it.output.set(project.layout.buildDirectory.file("ioc-classes/$directory.txt"))
         }
         val anchor = project.tasks.register("generate${name}IocGraph", GenerateGraphAnchor::class.java) {
-            val sources = sources(project, kotlinCompilation)
-            it.sources.from(
-                sources,
-                project.provider {
-                    return@provider kotlinCompilation.associatedCompilations.map { main -> sources(project, main) }
-                }
-            )
+            it.sources.from(compiled)
             it.testSources.from(sources)
             it.test.set(test)
             it.native.set(native)

@@ -1,0 +1,83 @@
+--- a/app/src/main/kotlin/bench/app/AppComponent.kt
++++ b/app/src/main/kotlin/bench/app/AppComponent.kt
+@@ -6,6 +6,7 @@
+ import bench.core.a1.impl.A1BindsModule
+ import bench.core.a1.impl.A1ProvidesModule
+ import bench.feature.f0.F0DetailViewModel
++import bench.feature.f0.F0EditViewModel
+ import bench.feature.f0.F0ViewModel
+ import bench.feature.f1.F1ViewModel
+ import bench.feature.f2.F2ViewModel
+@@ -20,6 +21,7 @@
+     fun f0DetailViewModel(): F0DetailViewModel.Factory
+     fun f1ViewModel(): F1ViewModel.Factory
+     fun f2ViewModel(): F2ViewModel.Factory
++    fun f0EditViewModel(): F0EditViewModel.Factory
+ 
+     @Component.Factory
+     interface Factory {
+--- a/app/src/main/kotlin/bench/app/MainActivity.kt
++++ b/app/src/main/kotlin/bench/app/MainActivity.kt
+@@ -4,6 +4,7 @@
+ import androidx.activity.ComponentActivity
+ import androidx.activity.compose.setContent
+ import bench.feature.f0.F0DetailScreen
++import bench.feature.f0.F0EditScreen
+ import bench.feature.f0.F0Screen
+ import bench.feature.f1.F1Screen
+ import bench.feature.f2.F2Screen
+@@ -23,6 +24,7 @@
+                 1 -> F0DetailScreen(7L, component.f0DetailViewModel())
+                 2 -> F1Screen(component.f1ViewModel())
+                 3 -> F2Screen(component.f2ViewModel())
++                4 -> F0EditScreen(9L, component.f0EditViewModel())
+             }
+         }
+     }
+--- /dev/null
++++ b/feature/f0/src/main/kotlin/bench/feature/f0/F0EditScreen.kt
+@@ -0,0 +1,14 @@
++package bench.feature.f0
++
++import androidx.compose.material3.Text
++import androidx.compose.runtime.Composable
++import androidx.lifecycle.viewmodel.compose.viewModel
++import bench.ui.Marks
++
++@Composable
++fun F0EditScreen(id: Long, factory: F0EditViewModel.Factory) {
++    val start = Marks.begin("di:viewModel")
++    val model = viewModel { factory.create(id) }
++    Marks.viewModel(start, model)
++    Text("${model.cost()}")
++}
+--- /dev/null
++++ b/feature/f0/src/main/kotlin/bench/feature/f0/F0EditViewModel.kt
+@@ -0,0 +1,27 @@
++package bench.feature.f0
++
++import androidx.lifecycle.ViewModel
++import bench.base.Node
++import dagger.assisted.Assisted
++import dagger.assisted.AssistedFactory
++import dagger.assisted.AssistedInject
++
++class F0EditViewModel @AssistedInject constructor(@Assisted private val id: Long, private val f0UseCase0: F0UseCase0) : ViewModel(), Node {
++    @AssistedFactory
++    interface Factory {
++        fun create(@Assisted id: Long): F0EditViewModel
++    }
++
++    override val dependencies: List<Any>
++        get() {
++            return listOf(id, f0UseCase0)
++        }
++
++    override fun cost(): Int {
++        return dependencies.size + salt()
++    }
++
++    private fun salt(): Int {
++        return 1
++    }
++}

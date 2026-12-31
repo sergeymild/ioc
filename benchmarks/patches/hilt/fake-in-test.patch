@@ -1,0 +1,117 @@
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -58,4 +58,6 @@
+     testImplementation("org.robolectric:robolectric:4.18.1")
+     implementation("com.google.dagger:hilt-android:2.61")
+     ksp("com.google.dagger:hilt-compiler:2.61")
++    testImplementation("com.google.dagger:hilt-android-testing:2.61")
++    kspTest("com.google.dagger:hilt-compiler:2.61")
+ }
+--- /dev/null
++++ b/app/src/test/kotlin/bench/app/FakeA0Service0.kt
+@@ -0,0 +1,18 @@
++package bench.app
++
++import bench.core.a0.api.A0Service0
++
++class FakeA0Service0 : A0Service0 {
++    override val dependencies: List<Any>
++        get() {
++            return listOf()
++        }
++
++    override fun cost(): Int {
++        return dependencies.size + salt()
++    }
++
++    private fun salt(): Int {
++        return 1
++    }
++}
+--- /dev/null
++++ b/app/src/test/kotlin/bench/app/FakeA0Service0Module.kt
+@@ -0,0 +1,19 @@
++package bench.app
++
++import bench.core.a0.api.A0Service0
++import bench.core.a0.impl.A0Service0Module
++import dagger.Module
++import dagger.Provides
++import dagger.hilt.components.SingletonComponent
++import dagger.hilt.testing.TestInstallIn
++import javax.inject.Singleton
++
++@Module
++@TestInstallIn(components = [SingletonComponent::class], replaces = [A0Service0Module::class])
++object FakeA0Service0Module {
++    @Provides
++    @Singleton
++    fun fake(): A0Service0 {
++        return FakeA0Service0()
++    }
++}
+--- /dev/null
++++ b/app/src/test/kotlin/bench/app/FakeTest.kt
+@@ -0,0 +1,25 @@
++package bench.app
++
++import dagger.hilt.android.testing.HiltAndroidRule
++import dagger.hilt.android.testing.HiltAndroidTest
++import dagger.hilt.android.testing.HiltTestApplication
++import org.junit.Assert.assertTrue
++import org.junit.Rule
++import org.junit.Test
++import org.junit.runner.RunWith
++import org.robolectric.RobolectricTestRunner
++import org.robolectric.annotation.Config
++
++@HiltAndroidTest
++@RunWith(RobolectricTestRunner::class)
++@Config(application = HiltTestApplication::class)
++class FakeTest {
++    @get:Rule
++    val hilt = HiltAndroidRule(this)
++
++    @Test
++    fun `gets the fake`() {
++        val model = open(0)
++        assertTrue(describe(listOf(model)).contains("FakeA0Service0"))
++    }
++}
+--- a/core/a0/impl/src/main/kotlin/bench/core/a0/impl/A0BindsModule.kt
++++ b/core/a0/impl/src/main/kotlin/bench/core/a0/impl/A0BindsModule.kt
+@@ -2,7 +2,6 @@
+ 
+ import bench.base.Disk
+ import bench.base.Memory
+-import bench.core.a0.api.A0Service0
+ import bench.core.a0.api.A0Service1
+ import bench.core.a0.api.A0Service2
+ import bench.core.a0.api.A0Service3
+@@ -32,9 +31,6 @@
+     fun a0Service3Impl(implementation: A0Service3Impl): A0Service3
+ 
+     @Binds
+-    fun a0Service0Impl(implementation: A0Service0Impl): A0Service0
+-
+-    @Binds
+     fun a0Service4Impl(implementation: A0Service4Impl): A0Service4
+ 
+     @Binds
+--- /dev/null
++++ b/core/a0/impl/src/main/kotlin/bench/core/a0/impl/A0Service0Module.kt
+@@ -0,0 +1,14 @@
++package bench.core.a0.impl
++
++import bench.core.a0.api.A0Service0
++import dagger.Binds
++import dagger.Module
++import dagger.hilt.InstallIn
++import dagger.hilt.components.SingletonComponent
++
++@Module
++@InstallIn(SingletonComponent::class)
++interface A0Service0Module {
++    @Binds
++    fun a0Service0Impl(implementation: A0Service0Impl): A0Service0
++}

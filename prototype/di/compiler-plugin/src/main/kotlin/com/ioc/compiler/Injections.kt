@@ -1,7 +1,6 @@
 package com.ioc.compiler
 
 import org.jetbrains.kotlin.name.CallableId
-import org.jetbrains.kotlin.name.ClassId
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.backend.common.lower.DeclarationIrBuilder
 import org.jetbrains.kotlin.descriptors.ClassKind
@@ -507,16 +506,26 @@ class Injections(
     }
 
     private fun fillInOnCreate(type: IrClass, fields: List<IrField>) {
+        val finder = context.finderForSource(type.file)
+        val lockClass = checkNotNull(finder.findClass(REENTRANT_LOCK)).owner
         val getters = fields.mapNotNull { field ->
             val function = graphCall(type, field) ?: return@mapNotNull null
-            val valueType = field.type
-            val once = lazyField(type, field)
+            field.makeVolatile(finder)
+            val lock = lockField(type, field, lockClass)
             val getter = fillOnRead(field, null) { owner ->
-                +createLazy(once, type, field, valueType, owner, function)
-                fillAndReturn(owner, field, lazyValue(irGetField(irGet(owner), once), valueType))
+                val locked: IrBuilderWithScope.() -> IrExpression = {
+                    irBlock {
+                        +createLock(lock, lockClass, owner)
+                        val call = irCall(lockClass.functions.single { it.name.asString() == "lock" })
+                        call.arguments[0] = irGetField(irGet(owner), lock)
+                        +call
+                        +irGetField(irGet(owner), lock)
+                    }
+                }
+                fillOnce(finder, field, owner, locked) { fieldValue(type, field, function) }
             }
             addInitializer(type) {
-                +createLazy(once, type, field, valueType, checkNotNull(type.thisReceiver), function)
+                +createLock(lock, lockClass, checkNotNull(type.thisReceiver))
             }
             return@mapNotNull getter
         }
@@ -535,38 +544,24 @@ class Injections(
         body.statements.addAll(0, filled.statements)
     }
 
-    private fun lazyField(type: IrClass, field: IrField): IrField {
-        val finder = context.finderForSource(type.file)
-        val lazyClass = checkNotNull(finder.findClass(ClassId.topLevel(LAZY)))
-        val volatile = checkNotNull(finder.findClass(VOLATILE)).owner
-        field.annotations += IrAnnotationImpl.fromSymbolOwner(
-            volatile.defaultType,
-            volatile.constructors.single().symbol
-        )
-        val valueType = field.type
+    private fun lockField(type: IrClass, field: IrField, lockClass: IrClass): IrField {
         return type.addField {
             name = Name.identifier("${field.name}\$ioc")
-            this.type = lazyClass.typeWith(valueType).makeNullable()
+            this.type = lockClass.defaultType.makeNullable()
             visibility = DescriptorVisibilities.PRIVATE
         }
     }
 
-    private fun IrBuilderWithScope.createLazy(
-        once: IrField,
-        type: IrClass,
-        field: IrField,
-        valueType: IrType,
-        owner: IrValueParameter,
-        function: IrSimpleFunction
+    private fun IrBuilderWithScope.createLock(
+        lock: IrField,
+        lockClass: IrClass,
+        owner: IrValueParameter
     ): IrExpression {
-        val finder = this@Injections.context.finderForSource(type.file)
-        val value = lazyOf(this@Injections.context, finder, owner.parent, valueType) {
-            fieldValue(type, field, function)
-        }
+        val constructor = lockClass.constructors.single { it.parameters.isEmpty() }
         return irIfThen(
             this@Injections.context.irBuiltIns.unitType,
-            irEqualsNull(irGetField(irGet(owner), once)),
-            irSetField(irGet(owner), once, value)
+            irEqualsNull(irGetField(irGet(owner), lock)),
+            irSetField(irGet(owner), lock, irCallConstructor(constructor.symbol, emptyList()))
         )
     }
 
