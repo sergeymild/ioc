@@ -6,9 +6,23 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 
+private const val NOT_REPLACED = "inject() was not replaced, apply the com.ioc.di Gradle plugin to this module."
+
+class PassKeyByName private constructor()
+
+@RequiresOptIn("Only the generated inject functions call this.", RequiresOptIn.Level.ERROR)
+@Retention(AnnotationRetention.BINARY)
+annotation class GeneratedInjectApi
+
 @Composable
-fun <T> inject(vararg values: Any?, key: String? = null): T {
-    error("inject() was not replaced, apply the com.ioc.di Gradle plugin to this module.")
+fun <T> inject(vararg positional: PassKeyByName, key: String? = null): T {
+    error(NOT_REPLACED)
+}
+
+@GeneratedInjectApi
+@Composable
+fun <T> injectGenerated(vararg values: Any?, key: String? = null): T {
+    error(NOT_REPLACED)
 }
 
 @Composable

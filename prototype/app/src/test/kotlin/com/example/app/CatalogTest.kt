@@ -71,6 +71,7 @@ class CatalogTest {
             "compose" to "example.compose.model",
             "keys" to "example.keys.left.text",
             "navigation" to "example.navigation.user1",
+            "posts" to "example.posts.post1",
             "retrofit" to "example.retrofit.base",
             "kmp" to "example.kmp.text",
             "cmp" to "profile.text"

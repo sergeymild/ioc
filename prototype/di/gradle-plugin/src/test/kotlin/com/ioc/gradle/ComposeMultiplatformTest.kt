@@ -95,7 +95,7 @@ class ComposeMultiplatformTest {
         project.build(":app:compileKotlinJvm")
 
         assertEquals(
-            listOf("DetailsScreen.model -> DetailsViewModel (fixture.feature), ViewModel"),
+            listOf("DetailsScreen.injectDetailsViewModel -> DetailsViewModel (fixture.feature), ViewModel"),
             project.report("app/build/ioc/jvm/main").filter { it.startsWith("DetailsScreen.") }
         )
     }
@@ -118,7 +118,7 @@ class ComposeMultiplatformTest {
         project.build(":app:compileKotlinJvm")
 
         assertEquals(
-            listOf("DetailsScreen.model -> DetailsViewModel (fixture.feature), ViewModel"),
+            listOf("DetailsScreen.injectDetailsViewModel -> DetailsViewModel (fixture.feature), ViewModel"),
             project.report("app/build/ioc/jvm/main").filter { it.startsWith("DetailsScreen.") }
         )
     }
@@ -460,7 +460,7 @@ class ComposeMultiplatformTest {
             @Composable
             fun DetailsScreen(
                 route: Details,
-                model: DetailsViewModel = inject(
+                model: DetailsViewModel = injectDetailsViewModel(
                     route.userId,
                     1,
                     { opened: Int -> "opened " + opened },

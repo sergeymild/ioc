@@ -3,14 +3,16 @@
 Written by `python3 tables.py results/*.jsonl`. What the numbers mean and where they can be unfair:
 [README.md](README.md). The summary: [Compared with other DI frameworks](../README.md#compared-with-other-di-frameworks).
 
-Builds and sizes: 28 to 30 December 2026, Apple M5 Max with 18 cores and 48 GB, macOS 27.2.1, JDK 21.
+Builds and sizes: 28 to 31 December 2026, Apple M5 Max with 18 cores and 48 GB, macOS 27.2.1, JDK 21.
 Start-up: ASUS AI2205, Android 15, `--compile install`: the apps are as the system installed them,
 not fully compiled ahead of time. The step `graph` takes about 24 ms on this phone even in `none`,
 compare the differences.
 
-`ioc 0.2 (…)` names a commit made after version 0.2, `e3d3e6c`, squashed into `master`, is the code
-of version 0.3. With it the builds and sizes of `ioc` and `none` were measured again, and the
-start-up of all variants. The other builds and sizes are those of `f29c3ff`. In the new builds other
+The names in brackets are commits. `8694084`, squashed into `master`, is the code of version 2.0. With
+it the builds of `ioc` and `none` in `medium` and `large` and the size of `medium` were measured
+again. `e3d3e6c` is the code before the `injectXxx` functions: the builds of `ioc` and `none` at depth
+5 and 30, their size in `small` and `large`, and the start-up of all variants. The other builds and
+sizes are those of `f29c3ff`. In the builds of `8694084` and `e3d3e6c` other
 programs used the machine from time to time. A run counts if the processor was less than 15% busy
 before it, load that came during a run is not noticed. At depth 30 it slowed several runs of `ioc`
 and `none`, up to 44 s, so the medians there are less certain. The runs made while the laptop was
@@ -48,54 +50,56 @@ closed and asleep, 13 and all of `ioc`, were chosen by their time, taken out and
 | constructor-parameter | Java compile | 0.0 | 0.0 | 0.1 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 |
 | constructor-parameter | dexing | 0.1 | 0.1 | 0.1 | 0.1 | 0.0 | 0.0 | 0.1 | 0.1 |
 
-### Build, medium, seconds: median (min-max), valid runs, ioc 0.2 (e3d3e6c), 0.2 (f29c3ff)
+### Build, medium, seconds: median (min-max), valid runs, ioc 0.2 (f29c3ff), 2.0 (8694084)
 
 | scenario | none | ioc | dagger | hilt | koin | koin-annotations | metro | kotlin-inject |
 |---|---|---|---|---|---|---|---|---|
-| clean | 3.1 (2.7-7.2), n=10 | 3.3 (3.0-4.3), n=10 | 8.3 (6.5-9.1), n=10 | 9.2 (8.9-9.7), n=10 | 3.7 (3.3-3.9), n=10 | 3.5 (3.3-4.1), n=10 | 5.1 (4.7-5.3), n=10 | 4.8 (3.6-5.5), n=10 |
-| no-change | 0.4 (0.4-0.6), n=10 | 0.5 (0.4-0.7), n=10 | 0.8 (0.7-0.8), n=10 | 0.8 (0.7-0.9), n=10 | 0.6 (0.5-0.6), n=10 | 0.9 (0.8-0.9), n=10 | 0.6 (0.5-0.8), n=10 | 0.6 (0.5-0.8), n=10 |
-| private-body | 0.6 (0.5-0.8), n=10 | 0.7 (0.5-0.8), n=10 | 1.2 (1.1-1.3), n=10 | 1.2 (1.1-1.4), n=10 | 0.7 (0.6-0.8), n=10 | 1.1 (1.0-1.3), n=10 | 0.9 (0.9-1.1), n=10 | 0.8 (0.6-0.8), n=10 |
-| new-public-class | 0.6 (0.5-0.8), n=10 | 0.8 (0.6-1.0), n=10 | 0.8 (0.8-1.0), n=10 | 0.9 (0.8-1.0), n=10 | 0.7 (0.6-0.7), n=10 | 1.0 (1.0-1.1), n=10 | 0.9 (0.8-0.9), n=10 | 1.1 (0.9-1.2), n=10 |
-| constructor-parameter | 1.1 (0.9-1.4), n=10 | 1.2 (1.0-1.4), n=10 | 2.5 (2.2-2.8), n=10 | 2.5 (2.3-2.7), n=10 | 0.8 (0.7-1.0), n=10 | 1.0 (0.9-1.2), n=10 | 1.5 (1.5-1.8), n=10 | 1.4 (1.3-1.5), n=10 |
-| new-dependency | 1.1 (0.9-1.8), n=10 | 1.3 (0.9-1.5), n=10 | 2.3 (2.2-2.4), n=10 | 2.6 (2.5-2.8), n=10 | 0.8 (0.8-0.9), n=10 | 1.0 (1.0-1.2), n=10 | 1.3 (1.3-1.5), n=10 | 1.5 (1.4-1.6), n=10 |
+| clean | 3.7 (2.9-6.7), n=10 | 3.8 (3.1-7.6), n=10 | 8.3 (6.5-9.1), n=10 | 9.2 (8.9-9.7), n=10 | 3.7 (3.3-3.9), n=10 | 3.5 (3.3-4.1), n=10 | 5.1 (4.7-5.3), n=10 | 4.8 (3.6-5.5), n=10 |
+| no-change | 0.5 (0.5-0.7), n=10 | 0.7 (0.6-1.0), n=10 | 0.8 (0.7-0.8), n=10 | 0.8 (0.7-0.9), n=10 | 0.6 (0.5-0.6), n=10 | 0.9 (0.8-0.9), n=10 | 0.6 (0.5-0.8), n=10 | 0.6 (0.5-0.8), n=10 |
+| private-body | 0.6 (0.6-1.0), n=10 | 0.8 (0.8-1.3), n=10 | 1.2 (1.1-1.3), n=10 | 1.2 (1.1-1.4), n=10 | 0.7 (0.6-0.8), n=10 | 1.1 (1.0-1.3), n=10 | 0.9 (0.9-1.1), n=10 | 0.8 (0.6-0.8), n=10 |
+| new-public-class | 0.6 (0.6-1.0), n=10 | 0.8 (0.8-1.5), n=10 | 0.8 (0.8-1.0), n=10 | 0.9 (0.8-1.0), n=10 | 0.7 (0.6-0.7), n=10 | 1.0 (1.0-1.1), n=10 | 0.9 (0.8-0.9), n=10 | 1.1 (0.9-1.2), n=10 |
+| constructor-parameter | 1.1 (0.9-2.0), n=10 | 1.2 (1.1-1.8), n=10 | 2.5 (2.2-2.8), n=10 | 2.5 (2.3-2.7), n=10 | 0.8 (0.7-1.0), n=10 | 1.0 (0.9-1.2), n=10 | 1.5 (1.5-1.8), n=10 | 1.4 (1.3-1.5), n=10 |
+| new-dependency | 1.2 (1.0-2.0), n=10 | 1.7 (1.4-2.9), n=10 | 2.3 (2.2-2.4), n=10 | 2.6 (2.5-2.8), n=10 | 0.8 (0.8-0.9), n=10 | 1.0 (1.0-1.2), n=10 | 1.3 (1.3-1.5), n=10 | 1.5 (1.4-1.6), n=10 |
 
-- none clean: 9 of 19 runs on a loaded machine, not counted
+- none clean: 8 of 18 runs on a loaded machine, not counted
+- ioc clean: 19 of 29 runs on a loaded machine, not counted
 - none no-change: 7 of 17 runs on a loaded machine, not counted
-- ioc no-change: 4 of 14 runs on a loaded machine, not counted
+- ioc no-change: 13 of 23 runs on a loaded machine, not counted
 - koin-annotations no-change: compiles again with nothing changed: :app:compileDebugKotlin
-- none private-body: 7 of 17 runs on a loaded machine, not counted
-- ioc private-body: 3 of 13 runs on a loaded machine, not counted
-- none new-public-class: 8 of 18 runs on a loaded machine, not counted
-- none constructor-parameter: 8 of 18 runs on a loaded machine, not counted
-- ioc constructor-parameter: 5 of 15 runs on a loaded machine, not counted
-- none new-dependency: 5 of 15 runs on a loaded machine, not counted
-- ioc new-dependency: 1 of 11 runs on a loaded machine, not counted
+- none private-body: 10 of 20 runs on a loaded machine, not counted
+- ioc private-body: 12 of 22 runs on a loaded machine, not counted
+- none new-public-class: 4 of 14 runs on a loaded machine, not counted
+- ioc new-public-class: 12 of 22 runs on a loaded machine, not counted
+- none constructor-parameter: 9 of 19 runs on a loaded machine, not counted
+- ioc constructor-parameter: 16 of 26 runs on a loaded machine, not counted
+- none new-dependency: 8 of 18 runs on a loaded machine, not counted
+- ioc new-dependency: 15 of 25 runs on a loaded machine, not counted
 
-### Task time, medium, seconds summed over modules: median, ioc 0.2 (e3d3e6c), 0.2 (f29c3ff)
+### Task time, medium, seconds summed over modules: median, ioc 0.2 (f29c3ff), 2.0 (8694084)
 
 | scenario | tasks | none | ioc | dagger | hilt | koin | koin-annotations | metro | kotlin-inject |
 |---|---|---|---|---|---|---|---|---|---|
-| clean | DI tasks | 0.0 | 0.1 | 11.9 | 13.6 | 0.0 | 0.0 | 0.0 | 3.3 |
-| clean | Kotlin compile | 5.3 | 5.9 | 5.9 | 5.9 | 6.2 | 6.6 | 10.7 | 5.6 |
+| clean | DI tasks | 0.0 | 0.8 | 11.9 | 13.6 | 0.0 | 0.0 | 0.0 | 3.3 |
+| clean | Kotlin compile | 5.7 | 5.9 | 5.9 | 5.9 | 6.2 | 6.6 | 10.7 | 5.6 |
 | clean | Java compile | 0.0 | 0.0 | 2.0 | 2.1 | 0.0 | 0.0 | 0.0 | 0.0 |
-| clean | dexing | 1.7 | 1.7 | 2.0 | 2.2 | 1.7 | 1.7 | 1.8 | 1.8 |
+| clean | dexing | 2.0 | 1.6 | 2.0 | 2.2 | 1.7 | 1.7 | 1.8 | 1.8 |
 | no-change | DI tasks | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 |
 | no-change | Kotlin compile | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.3 | 0.0 | 0.0 |
 | no-change | Java compile | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 |
 | no-change | dexing | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 |
-| private-body | DI tasks | 0.0 | 0.0 | 0.4 | 0.4 | 0.0 | 0.0 | 0.0 | 0.1 |
+| private-body | DI tasks | 0.0 | 0.1 | 0.4 | 0.4 | 0.0 | 0.0 | 0.0 | 0.1 |
 | private-body | Kotlin compile | 0.1 | 0.1 | 0.1 | 0.1 | 0.1 | 0.5 | 0.3 | 0.1 |
 | private-body | Java compile | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 |
 | private-body | dexing | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 |
-| new-public-class | DI tasks | 0.0 | 0.0 | 0.1 | 0.2 | 0.0 | 0.0 | 0.0 | 0.5 |
+| new-public-class | DI tasks | 0.0 | 0.1 | 0.1 | 0.2 | 0.0 | 0.0 | 0.0 | 0.5 |
 | new-public-class | Kotlin compile | 0.1 | 0.1 | 0.1 | 0.1 | 0.1 | 0.5 | 0.3 | 0.1 |
 | new-public-class | Java compile | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 |
 | new-public-class | dexing | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 |
-| constructor-parameter | DI tasks | 0.0 | 0.0 | 1.4 | 1.6 | 0.0 | 0.0 | 0.0 | 0.4 |
+| constructor-parameter | DI tasks | 0.0 | 0.1 | 1.4 | 1.6 | 0.0 | 0.0 | 0.0 | 0.4 |
 | constructor-parameter | Kotlin compile | 0.5 | 0.5 | 0.3 | 0.2 | 0.2 | 0.5 | 1.0 | 0.4 |
 | constructor-parameter | Java compile | 0.0 | 0.0 | 0.1 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 |
 | constructor-parameter | dexing | 0.1 | 0.1 | 0.1 | 0.1 | 0.0 | 0.0 | 0.1 | 0.1 |
-| new-dependency | DI tasks | 0.0 | 0.0 | 1.2 | 1.7 | 0.0 | 0.0 | 0.0 | 0.4 |
+| new-dependency | DI tasks | 0.0 | 0.3 | 1.2 | 1.7 | 0.0 | 0.0 | 0.0 | 0.4 |
 | new-dependency | Kotlin compile | 0.6 | 0.6 | 0.3 | 0.2 | 0.3 | 0.5 | 0.7 | 0.5 |
 | new-dependency | Java compile | 0.0 | 0.0 | 0.2 | 0.1 | 0.0 | 0.0 | 0.0 | 0.0 |
 | new-dependency | dexing | 0.1 | 0.1 | 0.1 | 0.1 | 0.0 | 0.0 | 0.1 | 0.1 |
@@ -126,46 +130,52 @@ closed and asleep, 13 and all of `ioc`, were chosen by their time, taken out and
 | constructor-parameter | Java compile | 0.0 | 0.0 | 0.1 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 |
 | constructor-parameter | dexing | 0.1 | 0.1 | 0.1 | 0.1 | 0.0 | 0.0 | 0.1 | 0.1 |
 
-### Build, large, seconds: median (min-max), valid runs, ioc 0.2 (e3d3e6c), 0.2 (f29c3ff)
+### Build, large, seconds: median (min-max), valid runs, ioc 0.2 (f29c3ff), 2.0 (8694084)
 
 | scenario | none | ioc | dagger | hilt | koin | koin-annotations | metro | kotlin-inject |
 |---|---|---|---|---|---|---|---|---|
-| clean | 9.3 (8.2-9.5), n=5 | 8.1 (7.1-12.7), n=5 | 21.0 (20.6-22.6), n=5 | 22.0 (21.0-22.9), n=5 | 10.0 (8.9-10.6), n=5 | 9.6 (9.0-11.5), n=5 | 14.3 (13.3-14.7), n=5 | 12.0 (11.7-13.1), n=5 |
-| no-change | 0.5 (0.5-0.6), n=5 | 0.6 (0.6-0.7), n=5 | 1.2 (1.1-1.3), n=5 | 1.2 (1.2-1.3), n=5 | 0.8 (0.7-0.9), n=5 | 1.4 (1.3-1.9), n=5 | 0.8 (0.8-0.8), n=5 | 1.1 (1.0-1.1), n=5 |
-| private-body | 0.7 (0.6-0.8), n=5 | 0.8 (0.8-0.9), n=5 | 1.6 (1.4-1.8), n=5 | 2.5 (1.7-2.9), n=5 | 1.0 (0.8-1.0), n=5 | 1.7 (1.6-1.9), n=5 | 1.2 (1.1-1.2), n=5 | 1.1 (1.0-1.1), n=5 |
-| new-public-class | 0.6 (0.6-0.7), n=5 | 0.8 (0.8-1.0), n=5 | 1.1 (1.0-1.2), n=5 | 1.2 (1.0-1.3), n=5 | 0.9 (0.8-1.0), n=5 | 1.6 (1.5-1.7), n=5 | 1.1 (1.1-1.1), n=5 | 1.8 (1.8-2.0), n=5 |
-| constructor-parameter | 3.2 (3.0-3.4), n=5 | 2.1 (2.0-2.5), n=5 | 4.8 (4.5-6.0), n=5 | 4.3 (4.0-5.1), n=5 | 1.0 (1.0-1.2), n=5 | 1.6 (1.5-1.7), n=5 | 2.6 (2.5-2.7), n=5 | 3.5 (3.3-4.0), n=5 |
-| new-dependency | 3.1 (3.0-3.3), n=5 | 2.3 (2.2-2.3), n=5 | 4.8 (4.3-4.9), n=5 | 4.1 (3.9-4.4), n=5 | 1.1 (1.0-1.3), n=5 | 1.6 (1.5-1.8), n=5 | 2.3 (2.2-2.7), n=5 | 3.5 (3.4-3.9), n=5 |
+| clean | 8.9 (8.8-11.3), n=5 | 9.2 (8.3-10.7), n=5 | 21.0 (20.6-22.6), n=5 | 22.0 (21.0-22.9), n=5 | 10.0 (8.9-10.6), n=5 | 9.6 (9.0-11.5), n=5 | 14.3 (13.3-14.7), n=5 | 12.0 (11.7-13.1), n=5 |
+| no-change | 0.6 (0.6-0.8), n=5 | 0.9 (0.8-1.2), n=5 | 1.2 (1.1-1.3), n=5 | 1.2 (1.2-1.3), n=5 | 0.8 (0.7-0.9), n=5 | 1.4 (1.3-1.9), n=5 | 0.8 (0.8-0.8), n=5 | 1.1 (1.0-1.1), n=5 |
+| private-body | 0.8 (0.7-0.9), n=5 | 1.1 (1.0-1.4), n=5 | 1.6 (1.4-1.8), n=5 | 2.5 (1.7-2.9), n=5 | 1.0 (0.8-1.0), n=5 | 1.7 (1.6-1.9), n=5 | 1.2 (1.1-1.2), n=5 | 1.1 (1.0-1.1), n=5 |
+| new-public-class | 0.8 (0.7-0.8), n=5 | 1.1 (1.1-1.1), n=5 | 1.1 (1.0-1.2), n=5 | 1.2 (1.0-1.3), n=5 | 0.9 (0.8-1.0), n=5 | 1.6 (1.5-1.7), n=5 | 1.1 (1.1-1.1), n=5 | 1.8 (1.8-2.0), n=5 |
+| constructor-parameter | 3.1 (3.0-3.5), n=5 | 2.4 (2.3-2.7), n=5 | 4.8 (4.5-6.0), n=5 | 4.3 (4.0-5.1), n=5 | 1.0 (1.0-1.2), n=5 | 1.6 (1.5-1.7), n=5 | 2.6 (2.5-2.7), n=5 | 3.5 (3.3-4.0), n=5 |
+| new-dependency | 3.2 (3.1-3.3), n=5 | 2.8 (2.5-2.9), n=5 | 4.8 (4.3-4.9), n=5 | 4.1 (3.9-4.4), n=5 | 1.1 (1.0-1.3), n=5 | 1.6 (1.5-1.8), n=5 | 2.3 (2.2-2.7), n=5 | 3.5 (3.4-3.9), n=5 |
 
+- none clean: 2 of 7 runs on a loaded machine, not counted
+- none no-change: 1 of 6 runs on a loaded machine, not counted
+- ioc no-change: 4 of 9 runs on a loaded machine, not counted
 - koin-annotations no-change: compiles again with nothing changed: :app:compileDebugKotlin
+- ioc private-body: 4 of 9 runs on a loaded machine, not counted
+- ioc new-public-class: 1 of 6 runs on a loaded machine, not counted
 - hilt new-public-class: 1 of 6 runs on a loaded machine, not counted
+- ioc new-dependency: 1 of 6 runs on a loaded machine, not counted
 
-### Task time, large, seconds summed over modules: median, ioc 0.2 (e3d3e6c), 0.2 (f29c3ff)
+### Task time, large, seconds summed over modules: median, ioc 0.2 (f29c3ff), 2.0 (8694084)
 
 | scenario | tasks | none | ioc | dagger | hilt | koin | koin-annotations | metro | kotlin-inject |
 |---|---|---|---|---|---|---|---|---|---|
-| clean | DI tasks | 0.0 | 0.1 | 32.1 | 33.4 | 0.0 | 0.0 | 0.0 | 8.7 |
-| clean | Kotlin compile | 22.1 | 22.0 | 22.6 | 21.3 | 24.4 | 25.9 | 40.9 | 23.0 |
+| clean | DI tasks | 0.0 | 3.0 | 32.1 | 33.4 | 0.0 | 0.0 | 0.0 | 8.7 |
+| clean | Kotlin compile | 22.2 | 20.7 | 22.6 | 21.3 | 24.4 | 25.9 | 40.9 | 23.0 |
 | clean | Java compile | 0.1 | 0.1 | 6.1 | 5.9 | 0.1 | 0.1 | 0.2 | 0.1 |
-| clean | dexing | 2.1 | 2.1 | 2.4 | 2.5 | 2.1 | 2.0 | 2.2 | 2.5 |
+| clean | dexing | 2.2 | 2.3 | 2.4 | 2.5 | 2.1 | 2.0 | 2.2 | 2.5 |
 | no-change | DI tasks | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 |
 | no-change | Kotlin compile | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.7 | 0.0 | 0.0 |
 | no-change | Java compile | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 |
 | no-change | dexing | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 |
-| private-body | DI tasks | 0.0 | 0.0 | 0.6 | 1.4 | 0.0 | 0.0 | 0.0 | 0.1 |
+| private-body | DI tasks | 0.0 | 0.2 | 0.6 | 1.4 | 0.0 | 0.0 | 0.0 | 0.1 |
 | private-body | Kotlin compile | 0.1 | 0.1 | 0.1 | 0.2 | 0.1 | 1.0 | 0.3 | 0.1 |
 | private-body | Java compile | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 |
 | private-body | dexing | 0.1 | 0.1 | 0.1 | 0.2 | 0.1 | 0.1 | 0.1 | 0.1 |
-| new-public-class | DI tasks | 0.0 | 0.1 | 0.2 | 0.2 | 0.0 | 0.0 | 0.0 | 0.9 |
+| new-public-class | DI tasks | 0.0 | 0.3 | 0.2 | 0.2 | 0.0 | 0.0 | 0.0 | 0.9 |
 | new-public-class | Kotlin compile | 0.1 | 0.2 | 0.1 | 0.1 | 0.1 | 0.9 | 0.4 | 0.1 |
 | new-public-class | Java compile | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 |
 | new-public-class | dexing | 0.1 | 0.1 | 0.1 | 0.1 | 0.1 | 0.1 | 0.1 | 0.1 |
-| constructor-parameter | DI tasks | 0.0 | 0.0 | 3.1 | 2.9 | 0.0 | 0.0 | 0.0 | 0.9 |
-| constructor-parameter | Kotlin compile | 2.4 | 1.3 | 0.4 | 0.2 | 0.2 | 0.9 | 1.8 | 1.6 |
+| constructor-parameter | DI tasks | 0.0 | 0.2 | 3.1 | 2.9 | 0.0 | 0.0 | 0.0 | 0.9 |
+| constructor-parameter | Kotlin compile | 2.2 | 1.2 | 0.4 | 0.2 | 0.2 | 0.9 | 1.8 | 1.6 |
 | constructor-parameter | Java compile | 0.0 | 0.0 | 0.5 | 0.1 | 0.0 | 0.0 | 0.0 | 0.0 |
-| constructor-parameter | dexing | 0.4 | 0.3 | 0.3 | 0.3 | 0.1 | 0.1 | 0.2 | 0.3 |
-| new-dependency | DI tasks | 0.0 | 0.0 | 3.0 | 2.8 | 0.0 | 0.0 | 0.0 | 0.9 |
-| new-dependency | Kotlin compile | 2.4 | 1.4 | 0.4 | 0.2 | 0.3 | 0.9 | 1.6 | 1.6 |
+| constructor-parameter | dexing | 0.3 | 0.3 | 0.3 | 0.3 | 0.1 | 0.1 | 0.2 | 0.3 |
+| new-dependency | DI tasks | 0.0 | 0.4 | 3.0 | 2.8 | 0.0 | 0.0 | 0.0 | 0.9 |
+| new-dependency | Kotlin compile | 2.3 | 1.4 | 0.4 | 0.2 | 0.3 | 0.9 | 1.6 | 1.6 |
 | new-dependency | Java compile | 0.0 | 0.0 | 0.4 | 0.1 | 0.0 | 0.0 | 0.0 | 0.0 |
 | new-dependency | dexing | 0.3 | 0.3 | 0.2 | 0.3 | 0.1 | 0.1 | 0.2 | 0.3 |
 
@@ -221,12 +231,12 @@ closed and asleep, 13 and all of `ioc`, were chosen by their time, taken out and
 | metro | 1113848 (+10576) | 1208472 (+22292) | 8253 (+82) | 1356 (+22) |
 | kotlin-inject | 1105548 (+2276) | 1186184 (+4) | 8189 (+18) | 1336 (+2) |
 
-### Release with R8, medium, bytes and counts (difference to none), ioc 0.2 (e3d3e6c), 0.2 (f29c3ff)
+### Release with R8, medium, bytes and counts (difference to none), ioc 0.2 (f29c3ff), 2.0 (8694084)
 
 | variant | dex | APK | method ids | classes |
 |---|---|---|---|---|
 | none | 1144400 | 1202564 | 8245 | 1533 |
-| ioc | 1151028 (+6628) | 1202564 (+0) | 8392 (+147) | 1310 (-223) |
+| ioc | 1151600 (+7200) | 1202564 (+0) | 8393 (+148) | 1310 (-223) |
 | dagger | 1144000 (-400) | 1203355 (+791) | 8217 (-28) | 1536 (+3) |
 | hilt | 1150132 (+5732) | 1209275 (+6711) | 8270 (+25) | 1554 (+21) |
 | koin | 1460244 (+315844) | 1713095 (+510531) | 10430 (+2185) | 2236 (+703) |

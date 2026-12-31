@@ -34,7 +34,7 @@ object Registry {
 
     fun get(key: String, type: String, place: String, owner: Any?, values: Any?): Any {
         val provider = checkNotNull(find(key) ?: await(key)) {
-            noGraphMessage(type, place)
+            if (providers.isEmpty()) noGraphMessage(type, place) else noCodeMessage(type, place)
         }
         return provider(owner, values)
     }

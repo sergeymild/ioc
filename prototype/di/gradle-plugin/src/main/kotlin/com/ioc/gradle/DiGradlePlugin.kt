@@ -5,21 +5,26 @@ import org.gradle.api.Project
 import org.gradle.api.artifacts.ArtifactView
 import org.gradle.api.artifacts.Configuration
 import org.gradle.api.artifacts.component.ComponentIdentifier
+import org.gradle.api.artifacts.component.ProjectComponentIdentifier
 import org.gradle.api.artifacts.transform.CacheableTransform
 import org.gradle.api.artifacts.transform.InputArtifact
 import org.gradle.api.artifacts.transform.TransformAction
 import org.gradle.api.artifacts.transform.TransformOutputs
 import org.gradle.api.artifacts.transform.TransformParameters
 import org.gradle.api.attributes.Attribute
+import org.gradle.api.attributes.Usage
+import org.gradle.api.component.AdhocComponentWithVariants
 import org.gradle.api.distribution.DistributionContainer
 import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.FileCollection
+import org.gradle.api.file.FileTree
 import org.gradle.api.file.FileSystemLocation
 import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.plugins.ExtensionAware
 import org.gradle.api.provider.Property
 import org.gradle.api.provider.Provider
+import org.gradle.api.tasks.Sync
 import org.gradle.api.tasks.CacheableTask
 import org.gradle.api.tasks.CompileClasspath
 import org.gradle.api.tasks.Input
@@ -30,12 +35,16 @@ import org.gradle.api.tasks.OutputFile
 import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
+import org.gradle.api.tasks.TaskProvider
+import org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi
 import org.jetbrains.kotlin.gradle.plugin.KotlinCompilation
 import org.jetbrains.kotlin.gradle.plugin.KotlinCompilerPluginSupportPlugin
 import org.jetbrains.kotlin.gradle.plugin.KotlinPlatformType
+import org.jetbrains.kotlin.gradle.plugin.KotlinSourceSet
 import org.jetbrains.kotlin.gradle.plugin.KotlinSourceSetContainer
 import org.jetbrains.kotlin.gradle.plugin.SubpluginArtifact
 import org.jetbrains.kotlin.gradle.plugin.SubpluginOption
+import org.jetbrains.kotlin.gradle.plugin.getKotlinPluginVersion
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
 import org.jetbrains.kotlin.gradle.plugin.mpp.TestExecutable
 import org.jetbrains.kotlin.gradle.swiftexport.ExperimentalSwiftExportDsl
@@ -53,6 +62,7 @@ import java.util.zip.ZipFile
 private const val GROUP = "com.ioc"
 private val VERSION = DiGradlePlugin::class.java.`package`.implementationVersion
 private const val COMPOSE = "org.jetbrains.kotlin.plugin.compose"
+private const val JVM = "org.jetbrains.kotlin.jvm"
 private const val MULTIPLATFORM = "org.jetbrains.kotlin.multiplatform"
 private const val SWIFT_EXPORT = "SwiftExport"
 private const val COMPOSE_DESKTOP_TASK = "createDistributable"
@@ -61,6 +71,8 @@ private const val ARTIFACT_TYPE = "artifactType"
 private const val ANDROID_CLASSES = "android-classes-jar"
 private const val ANDROID_ABI = "ioc-abi-android"
 private const val JVM_ABI = "ioc-abi-jvm"
+private const val SOURCES = "ioc-sources"
+private const val JAVA_API = "apiElements"
 private val JVM_CLASSES = listOf("jar", "java-classes-directory", "directory")
 
 interface DiExtension {
@@ -184,11 +196,30 @@ internal fun hash(input: InputStream): String {
 
 class DiGradlePlugin : KotlinCompilerPluginSupportPlugin {
     private val variantSources = mutableMapOf<String, ConfigurableFileCollection>()
+    private val compilations = mutableListOf<KotlinCompilation<*>>()
 
     override fun apply(target: Project) {
         for (id in listOf("com.android.application", "com.android.library")) {
             target.pluginManager.withPlugin(id) {
                 collectVariantSources(target) { name -> variantSources(target, name) }
+                val publish = { configuration: String, sources: Provider<List<Any>>, before: String ->
+                    publishSources(target, configuration, sources, listOf(before))
+                }
+                addVariantFunctions(target, publish) { name, sources, visible, classpath, before ->
+                    val plugins = target.plugins
+                    if (!plugins.hasPlugin(COMPOSE) || plugins.hasPlugin(MULTIPLATFORM)) {
+                        return@addVariantFunctions null
+                    }
+                    val shared = target.provider { return@provider projectSources(classpath) }
+                    return@addVariantFunctions viewModelFunctions(target, name, sources, listOf(visible, shared), before)
+                }
+            }
+        }
+        for (id in listOf(JVM, MULTIPLATFORM)) {
+            target.pluginManager.withPlugin(id) {
+                target.pluginManager.withPlugin(COMPOSE) {
+                    addSourceSetFunctions(target)
+                }
             }
         }
         target.pluginManager.withPlugin(MULTIPLATFORM) {
@@ -263,6 +294,13 @@ class DiGradlePlugin : KotlinCompilerPluginSupportPlugin {
                 return@provider kotlinCompilation.associatedCompilations.map { main -> sources(project, main) }
             }
         )
+        compilations.add(kotlinCompilation)
+        if (kotlinCompilation.name == "main" && (multiplatform || !android)) {
+            val directories = project.provider<List<Any>> {
+                return@provider kotlinCompilation.allKotlinSourceSets.flatMap { written(project, it) }
+            }
+            publishSources(project, kotlinCompilation.target.apiElementsConfigurationName, directories)
+        }
         val hidden = runtime?.let { classpath(project, it, classes, isHidden) } ?: project.files()
         val classesHash = project.tasks.register("hash${name}IocClasses", HashClasses::class.java) {
             if (!native) {
@@ -327,6 +365,123 @@ class DiGradlePlugin : KotlinCompilerPluginSupportPlugin {
                 options
             }
         }
+    }
+
+    @OptIn(ExperimentalKotlinGradlePluginApi::class)
+    private fun addSourceSetFunctions(project: Project) {
+        val kotlin = project.extensions.getByType(KotlinSourceSetContainer::class.java)
+        kotlin.sourceSets.all { sourceSet ->
+            val sources = project.provider { return@provider written(project, sourceSet) }
+            val visible = project.provider {
+                return@provider visibleFrom(sourceSet).flatMap { written(project, it) }
+            }
+            val shared = project.provider {
+                val compilation = compilations.filter { sourceSet in it.allKotlinSourceSets }
+                    .minByOrNull { "${it.target.name}/${it.name}" }
+                    ?: return@provider project.files()
+                val classpath = project.configurations.getByName(compilation.compileDependencyConfigurationName)
+                return@provider projectSources(classpath)
+            }
+            val task = viewModelFunctions(project, sourceSet.name, sources, listOf(visible, shared))
+            task.configure {
+                it.output.set(project.layout.buildDirectory.dir("generated/ioc-view-models/${sourceSet.name}"))
+            }
+            sourceSet.generatedKotlin.srcDir(task.flatMap { it.output })
+        }
+    }
+
+    private fun written(project: Project, sourceSet: KotlinSourceSet): List<FileTree> {
+        val build = project.layout.buildDirectory.get().asFile
+        val set = sourceSet.kotlin
+        return set.srcDirs.filterNot { it.startsWith(build) }.map { directory ->
+            val tree = project.fileTree(directory) {
+                it.include(set.includes)
+                it.exclude(set.excludes + set.filter.excludes)
+            }
+            return@map tree.builtBy(set)
+        }
+    }
+
+    private fun visibleFrom(sourceSet: KotlinSourceSet): Set<KotlinSourceSet> {
+        val associated = compilations.filter { sourceSet in it.allKotlinSourceSets }
+            .map { compilation -> compilation.associatedCompilations.flatMap { it.allKotlinSourceSets }.toSet() }
+            .reduceOrNull { first, second -> first intersect second }
+            .orEmpty()
+        return below(sourceSet) + associated
+    }
+
+    private fun below(sourceSet: KotlinSourceSet): Set<KotlinSourceSet> {
+        return sourceSet.dependsOn.flatMap { below(it) + it }.toSet()
+    }
+
+    private fun viewModelFunctions(
+        project: Project,
+        name: String,
+        sources: Any,
+        visible: Any,
+        before: List<String> = emptyList()
+    ): TaskProvider<GenerateViewModelFunctions> {
+        val title = name.replaceFirstChar { it.uppercase() }
+        val compiler = "org.jetbrains.kotlin:kotlin-compiler-embeddable:${project.getKotlinPluginVersion()}"
+        val parser = project.configurations.detachedConfiguration(project.dependencies.create(compiler))
+        parser.attributes {
+            it.attribute(Usage.USAGE_ATTRIBUTE, project.objects.named(Usage::class.java, Usage.JAVA_RUNTIME))
+        }
+        val select = project.tasks.register("select${title}IocSources", SelectViewModelSources::class.java) {
+            it.sources.from(sources)
+            it.visible.from(visible)
+            val selected = project.layout.buildDirectory.dir("ioc-selected/$name")
+            it.selectedSources.set(selected.map { directory -> directory.dir("sources") })
+            it.selectedVisible.set(selected.map { directory -> directory.dir("visible") })
+            it.dependsOn(before)
+        }
+        return project.tasks.register("generate${title}IocViewModels", GenerateViewModelFunctions::class.java) {
+            it.sources.from(select.flatMap { task -> task.selectedSources })
+            it.visible.from(select.flatMap { task -> task.selectedVisible })
+            it.parser.from(parser)
+        }
+    }
+
+    private fun publishSources(
+        project: Project,
+        configuration: String,
+        sources: Provider<List<Any>>,
+        before: List<String> = emptyList()
+    ) {
+        project.configurations.matching { it.name == configuration }.all { published ->
+            val title = configuration.replaceFirstChar { it.uppercase() }
+            val output = project.layout.buildDirectory.dir("ioc-sources/$configuration")
+            val collect = project.tasks.register("collect${title}IocSources", Sync::class.java) { task ->
+                sources.get().forEachIndexed { index, directory ->
+                    task.from(directory) { it.into(index.toString()) }
+                }
+                task.include("**/*.kt")
+                task.dependsOn(before)
+                task.into(output)
+            }
+            val variant = published.outgoing.variants.maybeCreate("iocSources")
+            if (configuration == JAVA_API) {
+                val java = project.components.getByName("java") as AdhocComponentWithVariants
+                java.withVariantsFromConfiguration(published) {
+                    if (it.configurationVariant.name == variant.name) {
+                        it.skip()
+                    }
+                }
+            }
+            variant.attributes.attribute(Attribute.of(SOURCES, String::class.java), SOURCES)
+            variant.artifact(output) {
+                it.type = SOURCES
+                it.builtBy(collect)
+            }
+        }
+    }
+
+    private fun projectSources(classpath: Configuration): FileCollection {
+        return classpath.incoming.artifactView { view ->
+            view.isLenient = true
+            view.componentFilter { it is ProjectComponentIdentifier }
+            view.attributes { it.attribute(Attribute.of(ARTIFACT_TYPE, String::class.java), SOURCES) }
+        }.files
     }
 
     private fun registerHash(project: Project, from: String, to: String) {

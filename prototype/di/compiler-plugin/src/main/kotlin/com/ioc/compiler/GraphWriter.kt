@@ -90,7 +90,7 @@ internal class GraphWriter(
         if (isViewModel(type)) {
             function.addValueParameter("owner", context.irBuiltIns.anyType)
         }
-        if (key.values > 0) {
+        if (key.values.isNotEmpty()) {
             function.addValueParameter("values", valuesType(context))
         }
         if (isBound(key)) {
@@ -306,7 +306,7 @@ internal class GraphWriter(
                 return@forEachIndexed
             }
             call.arguments[index] = when {
-                dependency.passed -> passedValue(checkNotNull(values), index, dependency.type)
+                dependency.position != null -> passedValue(checkNotNull(values), dependency.position, dependency.type)
                 dependency.handle -> irCall(function(CREATE_SAVED_STATE_HANDLE)).apply {
                     arguments[0] = irGet(checkNotNull(extras))
                 }

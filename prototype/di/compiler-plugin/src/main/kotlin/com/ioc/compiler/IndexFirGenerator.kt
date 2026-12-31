@@ -1,7 +1,11 @@
 package com.ioc.compiler
 
 import org.jetbrains.kotlin.descriptors.ClassKind
+import org.jetbrains.kotlin.fir.FirElement
 import org.jetbrains.kotlin.fir.FirSession
+import org.jetbrains.kotlin.fir.declarations.FirFile
+import org.jetbrains.kotlin.fir.expressions.FirFunctionCall
+import org.jetbrains.kotlin.fir.visitors.FirVisitorVoid
 import org.jetbrains.kotlin.fir.declarations.DirectDeclarationsAccess
 import org.jetbrains.kotlin.fir.declarations.FirImport
 import org.jetbrains.kotlin.fir.declarations.utils.isExpect
@@ -104,7 +108,7 @@ class IndexFirGenerator(
         val names = session.firProvider.symbolProvider.symbolNamesProvider.getPackageNames().orEmpty()
         return (names + "")
             .flatMap { session.firProvider.getFirFilesByPackage(FqName(it)) }
-            .filter { file -> file.imports.any { imports(it, COMPOSE_INJECT) } }
+            .filter { file -> file.imports.any { imports(it, COMPOSE_INJECT) || namesGenerated(it) } || calls(file) }
             .groupBy { "file|$project|${session.moduleData.name}|${it.packageDirective.packageFqName}|${it.name}" }
             .flatMap { (key, files) ->
                 return@flatMap files.sortedBy { it.sourceFile?.path }.mapIndexedNotNull { index, file ->
@@ -120,6 +124,30 @@ class IndexFirGenerator(
     private fun imports(import: FirImport, id: CallableId): Boolean {
         val name = import.importedFqName ?: return false
         return if (import.isAllUnder) name == id.packageName else name == id.asSingleFqName()
+    }
+
+    private fun namesGenerated(import: FirImport): Boolean {
+        return import.importedFqName?.takeUnless { it.isRoot }?.shortName()?.let(::isInjectName) == true
+    }
+
+    private fun calls(file: FirFile): Boolean {
+        var found = false
+        file.accept(object : FirVisitorVoid() {
+            override fun visitElement(element: FirElement) {
+                if (element is FirFunctionCall && isInjectName(element.calleeReference.name)) {
+                    found = true
+                } else if (!found) {
+                    element.acceptChildren(this)
+                }
+            }
+        })
+        return found
+    }
+
+    private fun isInjectName(name: Name): Boolean {
+        val inject = COMPOSE_INJECT.callableName.asString()
+        return name.asString().startsWith(inject) && name != COMPOSE_INJECT.callableName &&
+            name != GENERATED_INJECT.callableName
     }
 
     override fun FirDeclarationPredicateRegistrar.registerPredicates() {

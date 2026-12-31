@@ -25,7 +25,7 @@ kotlin {
 
     sourceSets {
         commonMain.dependencies {
-            api("com.ioc:runtime-navigation:0.3")
+            api("com.ioc:runtime-navigation:2.0")
             api(libs.jetbrains.compose.foundation)
             api(libs.jetbrains.lifecycle.viewmodel.savedstate)
         }

@@ -250,6 +250,36 @@ val examples = listOf(
         events = listOf("UserDetailsViewModel")
     ),
     Example(
+        name = "posts",
+        topic = COMPOSE,
+        title = "ViewModel with arguments",
+        summary = "A generated function takes the values of the screen, the graph gives the rest.",
+        look = "Open a post, like it, then open the other one and go back. Each screen has its own " +
+            "ViewModel with the arguments of its route. The repository and SavedStateHandle come from the graph. " +
+            "Write a comment: the draft is a data class, so the screen passes it too.",
+        activity = PostsActivity::class.java,
+        code = listOf(
+            "app/PostsActivity.kt",
+            "posts/Routes.kt",
+            "posts/PostListScreen.kt",
+            "posts/PostDetailsScreen.kt",
+            "posts/PostDetailsViewModel.kt",
+            "posts/CommentForm.kt",
+            "posts/CommentViewModel.kt",
+            "posts/PostRepository.kt"
+        ),
+        requests = listOf(
+            "screen PostList ",
+            "screen PostDetails ",
+            "PostListScreen.",
+            "PostDetailsScreen.",
+            "PostDetailsViewModel.",
+            "CommentForm.",
+            "CommentViewModel.",
+            "fun screens"
+        )
+    ),
+    Example(
         name = "retrofit",
         topic = SETUP,
         title = "Retrofit and build types",

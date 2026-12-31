@@ -1,5 +1,6 @@
 package com.ioc.compiler
 
+import org.jetbrains.kotlin.ir.declarations.IrValueParameter
 import org.jetbrains.kotlin.GeneratedDeclarationKey
 import org.jetbrains.kotlin.name.CallableId
 import org.jetbrains.kotlin.name.ClassId
@@ -16,6 +17,7 @@ val DEPENDENCY = FqName("com.ioc.Dependency")
 val INJECT = FqName("com.ioc.Inject")
 val SINGLETON = FqName("com.ioc.Singleton")
 val QUALIFIER = FqName("com.ioc.Qualifier")
+val PASSED_ARGUMENTS = FqName("com.ioc.PassedArguments")
 val RETENTION = FqName("kotlin.annotation.Retention")
 val ARRAY = FqName("kotlin.Array")
 val LAZY = FqName("kotlin.Lazy")
@@ -30,6 +32,7 @@ val JVM_NAME = FqName("kotlin.jvm.JvmName")
 val STORED_QUALIFIERS = ClassId.topLevel(FqName("com.ioc.StoredQualifiers"))
 val INDEX_CALLS = ClassId.topLevel(FqName("com.ioc.IndexCalls"))
 val COMPOSE_INJECT = CallableId(FqName("com.ioc"), Name.identifier("inject"))
+val GENERATED_INJECT = CallableId(FqName("com.ioc"), Name.identifier("injectGenerated"))
 val COMPOSE_INJECTED = CallableId(FqName("com.ioc"), Name.identifier("injected"))
 val COMPOSE_VIEW_MODEL = CallableId(FqName("com.ioc"), Name.identifier("injectedViewModel"))
 val GRAPH = ClassId.topLevel(FqName("com.ioc.generated.Graph"))
@@ -79,6 +82,14 @@ val SCREENS = Name.identifier("navigation-screens")
 val LIST = ClassId.topLevel(FqName("kotlin.collections.List"))
 val LIST_OF = CallableId(FqName("kotlin.collections"), Name.identifier("listOf"))
 
+fun taken(values: List<String>, parameters: List<IrValueParameter>): List<IrValueParameter> {
+    return values.mapNotNull { value -> parameters.find { it.name.asString() == value } }
+}
+
+fun generatedName(type: ClassId): String {
+    return "inject" + type.relativeClassName.asString().replace(".", "")
+}
+
 data class IndexKey(val type: ClassId) : GeneratedDeclarationKey()
 
 data class ProviderKey(val name: FqName) : GeneratedDeclarationKey()
@@ -87,7 +98,7 @@ data class FileKey(val path: String) : GeneratedDeclarationKey()
 
 data object ModuleKey : GeneratedDeclarationKey()
 
-data class Key(val type: ClassId, val qualifier: String?, val values: Int = 0)
+data class Key(val type: ClassId, val qualifier: String?, val values: List<String> = emptyList())
 
 fun unsupportedLazy(type: String): String {
     return "$type is not supported, Lazy<T> needs a class that the graph creates."
@@ -104,7 +115,7 @@ fun screenGraphFunction(key: Key, lazy: Boolean): Name {
 
 fun graphFunction(key: Key): Name {
     val type = key.type.asString().replace('/', '$').replace('.', '$')
-    val values = if (key.values == 0) "" else "--${key.values}"
+    val values = if (key.values.isEmpty()) "" else "--${key.values.joinToString("-")}"
     val qualifier = key.qualifier ?: return Name.identifier(type + values)
     val escaped = qualifier
         .replace(Regex("[^A-Za-z0-9.]")) { match ->

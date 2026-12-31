@@ -25,6 +25,9 @@ import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.enableSavedStateHandles
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import com.ioc.inject
+import com.ioc.injectGenerated
+import com.ioc.GeneratedInjectApi
+import com.ioc.PassedArguments
 """
 
 private const val HARNESS = """
@@ -125,11 +128,19 @@ class ViewModelKeyTest {
             """
             class Form(val category: String, val handle: SavedStateHandle) : ViewModel()
 
+            @OptIn(GeneratedInjectApi::class)
+            @Composable
+            @PassedArguments("category")
+            fun injectForm(category: String, key: String? = null): Form {
+                val form: Form = injectGenerated(category, key = key)
+                return form
+            }
+
             var form: Form? = null
 
             fun sheet(activity: Activity, store: ViewModelStore, category: String, key: String): Form {
                 show(SheetOwner(store, activity)) {
-                    val model: Form = inject(category, key = key)
+                    val model = injectForm(category, key = key)
                     form = model
                 }
                 return checkNotNull(form)
@@ -168,6 +179,14 @@ class ViewModelKeyTest {
             """
             class Form(val category: String, val handle: SavedStateHandle) : ViewModel()
 
+            @OptIn(GeneratedInjectApi::class)
+            @Composable
+            @PassedArguments("category")
+            fun injectForm(category: String, key: String? = null): Form {
+                val form: Form = injectGenerated(category, key = key)
+                return form
+            }
+
             class Plain : ViewModel()
 
             var reads = 0
@@ -182,11 +201,11 @@ class ViewModelKeyTest {
             fun run(): List<Any?> {
                 val activity = Activity()
                 show(activity) {
-                    val first: Form = inject("A", key = key("a"))
-                    val second: Form = inject("B", key = key("b"))
+                    val first: Form = injectForm("A", key = key("a"))
+                    val second: Form = injectForm("B", key = key("b"))
                     val plain: Plain = inject(key = "a")
-                    val again: Form = inject("C", key = "a")
-                    val none: Form = inject("D")
+                    val again: Form = injectForm("C", key = "a")
+                    val none: Form = injectForm("D")
                     seen.addAll(listOf(first, second, again, none, plain))
                 }
                 val forms = seen.filterIsInstance<Form>()
@@ -217,6 +236,21 @@ class ViewModelKeyTest {
             @Composable
             fun Screen() {
                 val repo: Repo = inject(key = "a")
+            }
+            """
+        )
+    }
+
+    @Test
+    fun `does not take a key without its name`() {
+        assertError(
+            "Argument type mismatch: actual type is 'String', but 'PassKeyByName' was expected.",
+            """
+            class Form : ViewModel()
+
+            @Composable
+            fun Screen() {
+                val form: Form = inject("a")
             }
             """
         )

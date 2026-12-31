@@ -19,8 +19,8 @@ class Ioc(Annotated):
         return result
 
     def screen_model(self, screen):
-        argument = "id" if screen.value is not None else ""
-        return [f"val model: {screen.model} = inject({argument})"]
+        call = f"inject{screen.model}(id)" if screen.value is not None else "inject()"
+        return [f"val model: {screen.model} = {call}"]
 
     def provider(self, provider):
         annotations = ["@Dependency"]

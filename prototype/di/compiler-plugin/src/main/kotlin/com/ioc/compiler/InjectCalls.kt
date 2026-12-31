@@ -1,18 +1,11 @@
 package com.ioc.compiler
 
-import org.jetbrains.kotlin.types.Variance
+import org.jetbrains.kotlin.ir.expressions.IrConst
+import org.jetbrains.kotlin.ir.util.getAnnotation
 import org.jetbrains.kotlin.ir.builders.irNull
-import org.jetbrains.kotlin.ir.types.IrSimpleType
-import org.jetbrains.kotlin.ir.types.IrTypeProjection
-import org.jetbrains.kotlin.ir.types.SimpleTypeNullability
-import org.jetbrains.kotlin.ir.types.impl.buildSimpleType
-import org.jetbrains.kotlin.ir.types.impl.makeTypeProjection
 import org.jetbrains.kotlin.ir.builders.irVararg
 import org.jetbrains.kotlin.ir.expressions.IrVararg
-import org.jetbrains.kotlin.ir.types.IrTypeSystemContextImpl
-import org.jetbrains.kotlin.ir.types.isSubtypeOf
 import org.jetbrains.kotlin.ir.util.hasAnnotation
-import org.jetbrains.kotlin.ir.util.primaryConstructor
 import org.jetbrains.kotlin.ir.util.render
 import org.jetbrains.kotlin.backend.common.IrElementTransformerVoidWithContext
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
@@ -49,9 +42,14 @@ internal class InjectCall(
     val qualifier: String?,
     val lazy: Boolean,
     val route: String?,
-    val values: Int,
+    val values: List<String>,
     val withoutScreen: Boolean
 )
+
+internal fun passedNames(function: IrSimpleFunction): List<String>? {
+    val annotation = function.getAnnotation(PASSED_ARGUMENTS) ?: return null
+    return (annotation.arguments[0] as IrVararg).elements.map { (it as IrConst).value as String }
+}
 
 private const val SCREENS_TYPE = "the screens of AppNavigation"
 
@@ -101,6 +99,7 @@ internal class InjectCalls(
     }
 
     override fun visitCall(expression: IrCall): IrExpression {
+        passedNames(expression.symbol.owner)?.let { record(expression, it) }
         if (isInject(expression)) {
             return replace(expression, "inject()", emptyList())
         }
@@ -150,7 +149,20 @@ internal class InjectCalls(
     }
 
     private fun isInject(call: IrCall): Boolean {
-        return call.symbol.owner.kotlinFqName == COMPOSE_INJECT.asSingleFqName()
+        val name = call.symbol.owner.kotlinFqName
+        return name == COMPOSE_INJECT.asSingleFqName() || name == GENERATED_INJECT.asSingleFqName()
+    }
+
+    private fun record(call: IrCall, values: List<String>) {
+        val function = call.symbol.owner
+        val owner = owner()
+        val member = function.name.asString()
+        if (!indexed) {
+            error("$owner calls $member(), but the graph did not find the call. Import $member by its name.")
+            return
+        }
+        val id = checkNotNull(requestedClass(function.returnType)?.classId).asString()
+        found.add(InjectCall(owner, member, id, null, false, screenRoute(), values, localContext() == null))
     }
 
     private fun assigned(function: IrSimpleFunction): IrDeclarationWithName? {
@@ -212,7 +224,8 @@ internal class InjectCalls(
         }
         val place = "$owner.$member"
         val type = checkNotNull(call.typeArguments[0])
-        if (!indexed) {
+        val generated = call.symbol.owner.kotlinFqName == GENERATED_INJECT.asSingleFqName()
+        if (!indexed && !generated) {
             error(
                 "$place calls inject() without import com.ioc.inject, " +
                     "the graph finds the call by the import."
@@ -220,7 +233,6 @@ internal class InjectCalls(
             return call
         }
         val requested = requested(type, place) ?: return call
-        val values = values(call, place, type, requested) ?: return call
         if (call.arguments[1] != null && (isLazy(type) || !isViewModel(requested))) {
             val target = if (isLazy(type)) type.render() else requested.fullName
             error("inject() takes a key only for a ViewModel, $target is not one. Requested by $place. Remove the key.")
@@ -230,82 +242,14 @@ internal class InjectCalls(
         if (requested.kotlinFqName == NAVIGATOR && !isLazy(type) && qualifier == null) {
             return navigator(call, place)
         }
-        val id = checkNotNull(requested.classId).asString()
         val screen = localContext()
-        found.add(InjectCall(owner, member, id, qualifier, isLazy(type), screenRoute(), values.size, screen == null))
-        return graphCall(call, place, type, requested, qualifier, values.size, screen)
-    }
-
-    private fun values(call: IrCall, place: String, type: IrType, requested: IrClass): List<IrExpression>? {
-        val passed = call.arguments.firstOrNull() ?: return emptyList()
-        val values = (passed as? IrVararg)?.elements?.filterIsInstance<IrExpression>()
-        if (values == null || values.size != passed.elements.size) {
-            error("inject() needs every value written out, $place passes an array. Write inject(first, second).")
-            return null
+        val function = (currentFunction?.irElement as? IrSimpleFunction)?.takeIf { generated }
+        val values = function?.let(::passedNames).orEmpty()
+        if (!generated) {
+            val id = checkNotNull(requested.classId).asString()
+            found.add(InjectCall(owner, member, id, qualifier, isLazy(type), screenRoute(), values, screen == null))
         }
-        if (values.isEmpty()) {
-            return values
-        }
-        val name = requested.fullName
-        val requestedBy = " Requested by $place."
-        if (isLazy(type) || !isViewModel(requested)) {
-            val target = if (isLazy(type)) type.render() else name
-            error("inject() passes values only to a ViewModel, $target is not one.$requestedBy Remove the values.")
-            return null
-        }
-        if (!isConcrete(requested)) {
-            error("inject() cannot pass values to the abstract ViewModel $name.$requestedBy Request the class itself.")
-            return null
-        }
-        val parameters = requested.primaryConstructor?.parameters.orEmpty()
-        if (values.size > parameters.size) {
-            error(
-                "inject() passes more values than the constructor of $name takes: ${values.size}, " +
-                    "not ${parameters.size}.$requestedBy Remove the extra values."
-            )
-            return null
-        }
-        val typeSystem = IrTypeSystemContextImpl(context.irBuiltIns)
-        var matches = true
-        for ((value, parameter) in values.zip(parameters)) {
-            val given = reading(value.type, parameter.type)
-            if (!given.isSubtypeOf(parameter.type, typeSystem)) {
-                val expected = parameter.type.render()
-                error(
-                    "inject() passes ${given.render()} to $name.${parameter.name}, which takes $expected." +
-                        "$requestedBy Pass a value of the type $expected."
-                )
-                matches = false
-            }
-        }
-        return values.takeIf { matches }
-    }
-
-    private fun reading(type: IrType, expected: IrType?): IrType {
-        if (type !is IrSimpleType) {
-            return type
-        }
-        val flexible = type.hasAnnotation(FLEXIBLE_NULLABILITY)
-        val javaArray = type.hasAnnotation(FLEXIBLE_ARRAY_VARIANCE)
-        val wanted = (expected as? IrSimpleType)?.arguments.orEmpty()
-        return type.buildSimpleType {
-            if (flexible) {
-                nullability = if (expected?.isMarkedNullable() == true) {
-                    SimpleTypeNullability.MARKED_NULLABLE
-                } else {
-                    SimpleTypeNullability.NOT_SPECIFIED
-                }
-                annotations = emptyList()
-            }
-            arguments = type.arguments.mapIndexed { index, argument ->
-                if (argument !is IrTypeProjection) {
-                    return@mapIndexed argument
-                }
-                val variance = if (javaArray) Variance.INVARIANT else argument.variance
-                val inner = (wanted.getOrNull(index) as? IrTypeProjection)?.type
-                return@mapIndexed makeTypeProjection(reading(argument.type, inner), variance)
-            }
-        }
+        return graphCall(call, place, type, requested, qualifier, values, screen)
     }
 
     private fun navigator(call: IrCall, place: String): IrExpression {
@@ -336,7 +280,7 @@ internal class InjectCalls(
         type: IrType,
         requested: IrClass,
         qualifier: String?,
-        values: Int,
+        values: List<String>,
         screen: IrProperty?
     ): IrExpression {
         val function = injections.stub(type, requested, qualifier, values)
@@ -355,7 +299,7 @@ internal class InjectCalls(
         val parent = checkNotNull(currentDeclarationParent)
         wrapped.arguments[1] = builder.lambda(context, parent, type, parameters) { given ->
             val owner = given.firstOrNull()?.let { irGet(it) }
-            val passed = given.getOrNull(1)?.takeIf { values > 0 }?.let { irGet(it) }
+            val passed = given.getOrNull(1)?.takeIf { values.isNotEmpty() }?.let { irGet(it) }
             return@lambda with(injections) { graphValue(file, function, type, name, place, owner, passed) }
         }
         wrapped.arguments[2] = builder.irString(name)

@@ -457,6 +457,81 @@ class AndroidAnchorTest {
         )
     }
 
+    @Test
+    fun `generates the function for a ViewModel of an android library with data of another one`() {
+        val compose = System.getProperty("composeVersion")
+        File(root, "settings.gradle.kts").appendText("\ninclude(\":models\")\n")
+        library("models", "")
+        project.write("models/src/main/kotlin/Tab.kt", "package fixture.models\n\nenum class Tab { INFO }")
+        File(root, "build.gradle.kts").appendText(
+            "\napply(plugin = \"org.jetbrains.kotlin.plugin.compose\")\n" +
+                "configure<com.android.build.api.dsl.LibraryExtension> { defaultConfig.minSdk = 24; testFixtures.enable = true }\n" +
+                "dependencies {\n" +
+                "    add(\"implementation\", project(\":models\"))\n" +
+                "    add(\"implementation\", \"androidx.compose.runtime:runtime:$compose\")\n" +
+                "    add(\"implementation\", " +
+                "\"androidx.lifecycle:lifecycle-viewmodel:${System.getProperty("lifecycleVersion")}\")\n" +
+                "}\n"
+        )
+        File(root, "models/build.gradle.kts").appendText(generatedBeforeBuild("models"))
+        File(root, "build.gradle.kts").appendText(generatedBeforeBuild("root"))
+        project.write("src/main/AndroidManifest.xml", "<manifest />")
+        project.write(
+            "src/main/kotlin/UserViewModel.kt",
+            """
+            package fixture.android
+
+            import androidx.compose.runtime.Composable
+            import androidx.lifecycle.ViewModel
+            import fixture.models.Tab
+
+            class UserViewModel(val tab: Tab) : ViewModel()
+
+            @Composable
+            fun Screen(model: UserViewModel = injectUserViewModel(Tab.INFO)) {
+            }
+            """
+        )
+
+        gradle("compileDebugKotlin")
+        gradle("generateDebugUnitTestIocViewModels")
+        gradle("generateDebugTestFixturesIocViewModels")
+
+        val generated = File(root, "build/generated").walkTopDown()
+            .single { it.name == "fixture.android.UserViewModelInjections.kt" }
+        assertEquals(
+            listOf("@com.ioc.PassedArguments(\"tab\")", "    tab: fixture.models.Tab,"),
+            generated.readLines().filter { "PassedArguments" in it || "tab:" in it }
+        )
+    }
+
+    private fun generatedBeforeBuild(name: String): String {
+        return """
+
+            abstract class Early : DefaultTask() {
+                @get:OutputDirectory
+                abstract val output: DirectoryProperty
+
+                @TaskAction
+                fun generate() {
+                    output.file("Early.kt").get().asFile.writeText("package early.$name")
+                }
+            }
+
+            val early = tasks.register<Early>("early") {
+                output.set(layout.buildDirectory.dir("generated/early"))
+            }
+
+            configure<com.android.build.api.dsl.LibraryExtension> {
+                sourceSets.getByName("main").kotlin.directories.add("build/generated/early")
+            }
+
+            tasks.named("preBuild") { dependsOn(early) }
+
+            tasks.register("neverAsked") { error("neverAsked is created") }
+        """.trimIndent()
+    }
+
     private fun address(packageName: String, name: String): String {
         return "package $packageName\n\n@com.ioc.Dependency\n@fixture.android.Url\nval $name = \"$name\""
     }

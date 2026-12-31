@@ -66,6 +66,9 @@
             android:name=".NavigationActivity"
             android:exported="false" />
         <activity
+            android:name=".PostsActivity"
+            android:exported="false" />
+        <activity
             android:name=".RetrofitActivity"
             android:exported="false" />
         <activity

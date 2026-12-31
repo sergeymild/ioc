@@ -1,0 +1,196 @@
+#### provider qualifier in its own file
+-- own
+package a
+import androidx.lifecycle.ViewModel
+data class Title(val t: String)
+class X(val id: String, val title: Title) : ViewModel()
+-- own
+package a
+import com.ioc.Dependency
+@Dependency @Main fun title(): Title = Title("x")
+-- own
+package a
+import com.ioc.Qualifier
+@Qualifier annotation class Main
+#### provider qualifier visible, param defaulted
+-- own
+package a
+import androidx.lifecycle.ViewModel
+import b.Tab
+class X(val id: String, val tab: Tab = Tab.A) : ViewModel()
+-- vis
+package b
+enum class Tab { A }
+@com.ioc.Dependency @Start val start: Tab = Tab.A
+-- vis
+package b
+@com.ioc.Qualifier annotation class Start
+#### data internal class
+-- own
+package a
+import androidx.lifecycle.ViewModel
+class X(val t: T) : ViewModel()
+-- own
+package a
+data internal class T(val a: Int)
+#### enum public class
+-- own
+package a
+class X(val t: T) : androidx.lifecycle.ViewModel()
+-- vis
+package a
+enum public class T { A }
+#### data annotated class
+-- own
+package a
+class X(val t: T) : androidx.lifecycle.ViewModel()
+-- vis
+package a
+data @Foo("a") class T(val a: Int)
+#### provider of data internal class
+-- own
+package a
+class X(val id: String, val t: T) : androidx.lifecycle.ViewModel()
+-- own
+package a
+data internal class T(val a: Int)
+-- own
+package a
+@com.ioc.Dependency internal fun t(): T = T(1)
+#### template with mime before class
+-- own
+package a
+fun ok(t: String) = "${t.endsWith("image/*")}"
+class X(val id: String) : androidx.lifecycle.ViewModel()
+/** doc */
+fun z() = 1
+#### template default with paren
+-- own
+package a
+class X(val id: String, val s: String = "${listOf(1).joinToString("(")}") : androidx.lifecycle.ViewModel()
+#### template default with url
+-- own
+package a
+class X(val id: String, val s: String = "${java.net.URI("https://a.b")}") : androidx.lifecycle.ViewModel()
+#### nested comment
+-- own
+package a
+/* a /* b */ class Y( " */
+class X(val id: String) : androidx.lifecycle.ViewModel()
+#### raw string four quotes then block
+-- own
+package a
+val r = """say "hi"""" + "/*"
+class X(val id: String) : androidx.lifecycle.ViewModel()
+/** d */
+val e = 1
+#### raw template nested
+-- own
+package a
+val r = """${"\"\"\""} /* """
+class X(val id: String) : androidx.lifecycle.ViewModel()
+/** d */
+val e = 1
+#### chars
+-- own
+package a
+val a1 = '"'; val a2 = '\''; val a3 = '\\'; val a4 = '{'
+class X(val id: String) : androidx.lifecycle.ViewModel()
+#### backticks
+-- own
+package a
+fun `doesn't "do`() {}
+class `My Model`(val `class`: String, val t: `The Type`) : `Base Of`()
+-- vis
+package a
+abstract class `Base Of` : androidx.lifecycle.ViewModel()
+enum class `The Type` { A }
+#### generic base two away, alias chain
+-- own
+package a
+import c.Mid as M
+class X(val i: Id, val f: Fn) : M<Int, String>({ 1 })
+-- vis
+package a
+import d.Raw as R
+typealias Id = R
+typealias Fn = d.Handler
+-- vis
+package c
+abstract class Mid<S : Any, E>(f: () -> Int) : d.Base<S>(), java.io.Closeable where E : Any
+-- vis
+package d
+import androidx.lifecycle.ViewModel as VM
+abstract class Base<S : Any> : VM()
+data class Raw(val a: Int)
+typealias Handler = suspend (Raw) -> Unit
+#### constants
+-- own
+package a
+class X(val i: Int = Conf.P, val j: Int = Outer.In.Q, val k: Mode = Mode.A, val id: String, val z: Int = Hidden.P) : androidx.lifecycle.ViewModel()
+-- vis
+package a
+object Conf { const val P = 1 }
+class Outer { object In { const val Q = 2 } }
+-- vis
+package a
+internal enum class Mode { A }
+-- own
+package a
+private object Hidden { const val P = 1 }
+#### singleton and route data
+-- own
+package a
+class X(val id: String, val s: S, val r: R) : androidx.lifecycle.ViewModel()
+-- vis
+package a
+import com.ioc.Singleton as One
+@One data class S(val a: Int = 0)
+-- vis
+package a
+data class R(val a: Int) : Mark
+-- vis
+package a
+interface Mark : Deeper
+-- vis
+package a
+import com.ioc.Route
+interface Deeper : Route
+#### param qualifier alias
+-- own
+package a
+import q.Addr as Z
+class X(val id: String, @Z val s: String, @param:Z val t: String) : androidx.lifecycle.ViewModel()
+-- vis
+package q
+import com.ioc.Qualifier as QQ
+@QQ annotation class Addr
+#### data class after a class literal in its annotation
+-- own
+package a
+class X(val t: T) : androidx.lifecycle.ViewModel()
+-- own
+package a
+data @Foo(String::class) class T(val a: Int)
+#### template with braces and a string two levels down
+-- own
+package a
+fun ok(t: List<String>) = "${t.map { "${it.endsWith("image/*")}" }}"
+class X(val id: String) : androidx.lifecycle.ViewModel()
+/** doc */
+fun z() = 1
+#### template with a multi dollar literal
+-- own
+package a
+val a = $$"""cost ${ """ + "/*"
+class X(val id: String) : androidx.lifecycle.ViewModel()
+/** doc */
+fun z() = 1
+#### supertype delegated to an object
+-- own
+package a
+class X(val id: String) : Foo by object : Foo { }, androidx.lifecycle.ViewModel()
+#### supertype delegated to a when
+-- own
+package a
+class X(val id: String) : Foo by when (id) { else -> make() }, androidx.lifecycle.ViewModel()

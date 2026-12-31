@@ -6,6 +6,10 @@ annotation class Dependency
 @Target(AnnotationTarget.FIELD)
 annotation class Inject
 
+@Retention(AnnotationRetention.BINARY)
+@Target(AnnotationTarget.FUNCTION)
+annotation class PassedArguments(vararg val names: String)
+
 @Target(AnnotationTarget.CLASS, AnnotationTarget.FUNCTION)
 annotation class Singleton
 

@@ -12,10 +12,10 @@ All five are in [di/](di), an included build. The three runtimes are Multiplatfo
 | Module | What it has |
 |---|---|
 | [di/runtime](di/runtime) | Annotations ([Annotations.kt](di/runtime/src/commonMain/kotlin/com/ioc/Annotations.kt)), `viewModel()` ([ViewModels.kt](di/runtime/src/viewModel/kotlin/com/ioc/ViewModels.kt)), `ViewModelOfView` ([Views.kt](di/runtime/src/jvmMain/kotlin/com/ioc/Views.kt)), `savedStateHandle()` ([SavedState.kt](di/runtime/src/viewModel/kotlin/com/ioc/SavedState.kt)), `ScreenValue` and `screenActivity()` ([Screen.kt](di/runtime/src/jvmMain/kotlin/com/ioc/Screen.kt)) |
-| [di/runtime-compose](di/runtime-compose) | `inject()` and the two composables it is replaced with ([Inject.kt](di/runtime-compose/src/commonMain/kotlin/com/ioc/Inject.kt)). Added only to modules with the Compose compiler plugin |
+| [di/runtime-compose](di/runtime-compose) | `inject()`, `injectGenerated()` and the two composables it is replaced with ([Inject.kt](di/runtime-compose/src/commonMain/kotlin/com/ioc/Inject.kt)). Added only to modules with the Compose compiler plugin |
 | [di/runtime-navigation](di/runtime-navigation) | `Route`, `@Screen`, `Navigator`, `AppNavigation()` over Navigation 3. A project adds it itself, nothing else depends on it |
 | [di/compiler-plugin](di/compiler-plugin) | Index entries, rewriting of `@Inject` and `inject()`, finding implementations, building and checking of the graph |
-| [di/gradle-plugin](di/gradle-plugin) | Attaches the compiler plugin, adds the runtime, finds hidden modules, keeps incremental builds correct, prints the result |
+| [di/gradle-plugin](di/gradle-plugin) | Attaches the compiler plugin, adds the runtime, finds hidden modules, keeps incremental builds correct, writes the ViewModel functions, prints the result |
 
 `androidx.lifecycle` is `compileOnly` in the runtime. A project that does not use ViewModels
 does not get it. In the JVM part of the runtime, `Views.kt` compiles against the Android stubs of
@@ -47,11 +47,12 @@ graph, because only it has `IocGraph.kt` among its sources.
 | Step | Where | Result |
 |---|---|---|
 | Configuration | `DiGradlePlugin.applyToCompilation` in [DiGradlePlugin.kt](di/gradle-plugin/src/main/kotlin/com/ioc/gradle/DiGradlePlugin.kt) | Runtime dependency, the two tasks, plugin options `test`, `project`, `multiplatform` and `report`. The version of the added artifacts is the one in the manifest of the plugin jar, set in [di/build.gradle.kts](di/build.gradle.kts) |
+| Before compilation | `GenerateViewModelFunctions` in [ViewModelFunctions.kt](di/gradle-plugin/src/main/kotlin/com/ioc/gradle/ViewModelFunctions.kt), in modules with Compose | [The ViewModel functions](#viewmodel-functions) as Kotlin sources |
 | Before compilation | `HashClasses`, `GenerateGraphAnchor` | `build/ioc-classes/<compilation>.txt`, `build/generated/ioc/<compilation>/IocGraph.kt` with an empty `class Graph`, in Multiplatform modules with `<target>/<compilation>` |
-| Frontend (FIR) | `IndexFirGenerator` in [IndexFirGenerator.kt](di/compiler-plugin/src/main/kotlin/com/ioc/compiler/IndexFirGenerator.kt) | For each `@Dependency` function or property, `@Screen` function, class with `@Inject` properties, route and file that calls `inject()`: a marker `ioc.index.E_<hash>` (an interface on the JVM, a class on native) and an overload `ioc.index.entry(marker)`. One more marker per compilation, `M_<hash>`, or `T_<hash>` in test code |
+| Frontend (FIR) | `IndexFirGenerator` in [IndexFirGenerator.kt](di/compiler-plugin/src/main/kotlin/com/ioc/compiler/IndexFirGenerator.kt) | For each `@Dependency` function or property, `@Screen` function, class with `@Inject` properties, route and file that calls `inject()` or a ViewModel function: a marker `ioc.index.E_<hash>` (an interface on the JVM, a class on native) and an overload `ioc.index.entry(marker)`. One more marker per compilation, `M_<hash>`, or `T_<hash>` in test code |
 | Backend (IR) | `IndexIrExtension` in [IndexIrExtension.kt](di/compiler-plugin/src/main/kotlin/com/ioc/compiler/IndexIrExtension.kt) | `@IndexEntry` (a class) or `@IndexProvider` (a function or property) on each `entry` function, `@TestCode` on the providers and screens of test code |
 | IR | `Injections` in [Injections.kt](di/compiler-plugin/src/main/kotlin/com/ioc/compiler/Injections.kt) | An initializer block that sets `@Inject` fields, or getters that fill them on first read; `@StoredQualifiers` on classes and constructor parameters; checks of single declarations, including providers in [Providers.kt](di/compiler-plugin/src/main/kotlin/com/ioc/compiler/Providers.kt) |
-| IR | `InjectCalls` in [InjectCalls.kt](di/compiler-plugin/src/main/kotlin/com/ioc/compiler/InjectCalls.kt) | Rewritten `inject()` and `AppNavigation()` calls, `@IndexCalls` with the requests of each file |
+| IR | `InjectCalls` in [InjectCalls.kt](di/compiler-plugin/src/main/kotlin/com/ioc/compiler/InjectCalls.kt) | Rewritten `inject()`, `injectGenerated()` and `AppNavigation()` calls, `@IndexCalls` with the requests of each file |
 | IR, graph only | `Discovery` in [Discovery.kt](di/compiler-plugin/src/main/kotlin/com/ioc/compiler/Discovery.kt) | The subclasses of a requested type |
 | IR, graph only | `Graph` in [Graph.kt](di/compiler-plugin/src/main/kotlin/com/ioc/compiler/Graph.kt) | Resolved graph, errors, report |
 | IR, graph only | `ScreenBinding` in [ScreenBinding.kt](di/compiler-plugin/src/main/kotlin/com/ioc/compiler/ScreenBinding.kt) | Which functions need the screen, errors about it |
@@ -80,7 +81,7 @@ graph, which breaks per-library caches. So one check, `callsGraph` in
 | `@Singleton` holder | static field of `Graph` | private top-level property with a `Lazy` |
 
 The key is the name of the `Graph` function. A function of the registry takes the
-`ViewModelStoreOwner` of a ViewModel and the values of `inject()`, `null` where there are none. The screen list is registered
+`ViewModelStoreOwner` of a ViewModel and the values of the screen, `null` where there are none. The screen list is registered
 under `navigation-screens`. The properties are marked
 `@EagerInitialization`, so they are set before the first call from Swift or `main`, in a
 framework, an executable and a test binary. A test graph registers as a test and wins over the
@@ -169,19 +170,24 @@ uses `LocalContext` where it finds it on the compile classpath, on desktop and i
 call of a module without it is marked `withoutScreen` in `@IndexCalls`, and `Graph` rejects the
 call if what it asks for needs a screen.
 
-`inject(a, b)` passes values to the first parameters of a ViewModel. `InjectCalls` checks them
-against the primary constructor of the requested class, in the module of the call, and writes their
-number into `@IndexCalls`. The number is a part of the graph key: `Graph.f--2(owner, values)` is a
+The values of the screen come through [ViewModel functions](#viewmodel-functions). A call of a
+function with `@PassedArguments` is a request: `InjectCalls` writes the names of that annotation
+into `@IndexCalls`, in the module of the call. The body of the function calls `injectGenerated`,
+which is rewritten like `inject()` but records nothing, so a function that nobody calls asks the
+graph for nothing. The names are a part of the graph key: `Graph.f--postId-tab(owner, values)` is a
 function of its own, whose node resolves only the other parameters. The values are the vararg of
 `injectedViewModel`, so they are evaluated by the composition, and read only when the ViewModel is
-created. The `key` of `inject` is not a part of the graph: `injectedViewModel` gives the graph
-function a `KeyedOwner` instead of the owner, and `com.ioc.viewModel` unpacks it. The key of the
-store is the class name and that key, so two classes with one key do not replace each other. `Graph` rejects a fake or subclass that does not have the same first parameters.
+created. The `key` is not a part of the graph: `injectedViewModel` gives the graph function a
+`KeyedOwner` instead of the owner, and `com.ioc.viewModel` unpacks it. The key of the store is the
+class name and that key, so two classes with one key do not replace each other. `Graph` rejects a
+fake or subclass that does not have parameters of the same names and types. `inject()` itself has a
+`vararg positional: PassKeyByName`, so `inject("a")` is a type error of Kotlin and not a key.
 
 A call is not a declaration, so FIR predicates do not see it, and an index entry has to be
 declared before bodies are resolved. So there is one entry per source file that imports
-`com.ioc.inject` or `com.ioc.*`, with `@IndexCalls` listing the calls of the file. A call in a
-file without the import is a compile error. Its marker is a hash of the path of the Gradle
+`com.ioc.inject`, `com.ioc.*` or a name like `inject...`, or calls such a name, with `@IndexCalls`
+listing the calls of the file. A call of `inject()` in a file without the import is a compile error.
+Its marker is a hash of the path of the Gradle
 project in the build tree (option `project`), the module name, the package, the file name and
 the number of the file among those where all of these are equal. Paths of the file system are
 not in it, so the build cache stays relocatable. The project path tells apart two modules that
@@ -192,6 +198,39 @@ generator records each of these files with `recordDirtyDeclaration`, the same wa
 for files that a predicate matched, so they are compiled every time and no call is lost.
 Without it a change in an unrelated file would drop their requests from the graph, the price
 for 50 such files is roughly 1.1-2.2 s instead of 0.2-0.4 s.
+
+## ViewModel functions
+
+`inject(vararg)` could not give the call real types, names and defaults, so the build writes a
+composable for every ViewModel that takes data.
+
+It is a source file and not a FIR declaration of the compiler plugin, because IDEs do not show
+declarations of third-party compiler plugins by default.
+
+1. Every module with the plugin publishes its Kotlin sources as a variant `iocSources` of its API
+   (`publishSources` in [DiGradlePlugin.kt](di/gradle-plugin/src/main/kotlin/com/ioc/gradle/DiGradlePlugin.kt),
+   [VariantSources.kt](di/gradle-plugin/src/main/kotlin/com/ioc/gradle/VariantSources.kt) for Android).
+   Sources under `build/` are left out.
+2. `select*IocSources` and `generate*IocViewModels` are registered per source set on the JVM and in
+   Multiplatform, per variant and test component on Android. The first reads the module's sources
+   and those of the project dependencies on its compile classpath as text
+   ([SourceSelection.kt](di/gradle-plugin/src/main/kotlin/com/ioc/gradle/SourceSelection.kt)) and
+   copies the few files that can change a function: the ViewModels of the module that may take data,
+   the declarations they mention, the files with `@Dependency` that mention such a class, those with
+   the word `Qualifier` and those that declare a function named like `inject*` or `empty*`. It takes
+   more than needed when in doubt. Without such a ViewModel it copies nothing and the parser does not
+   start. A body change in any other file leaves the copies, and so the second task, as they were.
+3. [ModuleSources.kt](di/gradle-plugin/src/parser/kotlin/com/ioc/gradle/ModuleSources.kt) runs in a
+   worker with `kotlin-compiler-embeddable` on its own class loader. It only parses: names are looked
+   up through imports, packages and the declarations in those sources. It decides which classes are
+   ViewModels and which parameters are data.
+4. The written function carries `@PassedArguments(names)` and calls `injectGenerated`, which needs
+   the opt-in `GeneratedInjectApi`.
+
+The parser cannot see into libraries. When `Graph` finds an enum, data or value class that it cannot
+build in a ViewModel that was requested through a function, it says so: the class is not in the
+sources the parser read. `Graph` also checks what the parser could not: a passed parameter has no
+qualifier, and no `@Dependency` returns its type.
 
 ## Navigation
 
@@ -226,7 +265,7 @@ library code:
   `Navigator` carries the id: `back()` and `replace()` work only while the entry is on top;
 - `Navigator` checks that it is on the main thread, so no other thread sees a half-changed stack;
 - the owner of an entry is wrapped to put the route and the `Navigator` into its
-  `CreationExtras`. A generated ViewModel function reads them with `screenRoute` and
+  `CreationExtras`. A `Graph` function of a ViewModel reads them with `screenRoute` and
   `screenNavigator`, like it reads a `SavedStateHandle`;
 - the list of screens is passed as a function and built once, when the stack is created.
 
@@ -388,7 +427,9 @@ The check for hidden file classes is made only on the JVM.
 **Ordinary request.** A function of `Graph` that calls the constructor, the provider function or
 the property getter with the results of other functions. Fields of built objects are filled by their own initializer block.
 
-**Default values.** A parameter with a default for which `Graph` has nothing (`isMissing`) is
+**Default values.** A ViewModel parameter of an enum, data or value class with a default, without a
+qualifier and a provider, always keeps the default. A parameter with a default for which `Graph` has
+nothing (`isMissing`) is
 marked in the `Request`: the generated call leaves its argument out, so the compiler fills it, on
 the JVM, Android and native alike. It is a property of the node, not of the request that led to
 it. The default is read from the IR of the declaring class, also of a library, and the metadata

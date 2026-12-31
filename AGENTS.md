@@ -13,7 +13,7 @@ This file is about the plugin itself. To use the library in code, read
 | `prototype/di/runtime-navigation` | `Route`, `@Screen`, `Navigator` and `AppNavigation` |
 | `prototype/di/compiler-plugin` | the Kotlin compiler plugin and its tests |
 | `prototype/di/gradle-plugin` | the Gradle plugin and its TestKit tests |
-| `prototype/api`, `data`, `wiring`, `feature`, `profile`, `network`, `compose`, `routes`, `users`, `details`, `app` | the sample that uses the plugin |
+| `prototype/api`, `data`, `wiring`, `feature`, `profile`, `network`, `compose`, `routes`, `users`, `details`, `posts`, `app` | the sample that uses the plugin |
 | `prototype/kmp-data`, `kmp-shared`, `kmp-desktop`, `kmp-ios`, `cmp-details` | the Kotlin and Compose Multiplatform sample, `kmp-ios` is the Xcode project |
 | `benchmarks` | the comparison with other DI frameworks, [benchmarks/README.md](benchmarks/README.md) |
 
@@ -49,12 +49,12 @@ the sample, the rest the Multiplatform part. `gradle-plugin:test` publishes the 
 
 `version` in `di/build.gradle.kts` is the one of all five modules. The Gradle plugin reads it from
 the manifest of its jar, the TestKit tests get it as the `version` system property. The sample's
-`com.ioc` coordinates in `routes`, `kmp-shared` and `cmp-details`, the README, the skill and
+`com.ioc` coordinates in `routes`, `posts`, `kmp-shared` and `cmp-details`, the README, the skill and
 [CHANGELOG.md](CHANGELOG.md) are changed by hand. Find them with
-`git grep -nE -e 'runtime-navigation:0|version 0|--branch 0'`.
+`git grep -nE -e 'runtime-navigation:[0-9]|version [0-9]|--branch [0-9]'`.
 
 A release is a commit on `master` with the full set of tests green, a tag with the bare version
-(`0.3`) and a GitHub release with the section of the changelog as its text. Nothing goes to a Maven
+(`2.0`) and a GitHub release with the section of the changelog as its text. Nothing goes to a Maven
 repository. The tags 1.x are the old library on kapt.
 
 ## Which test
@@ -110,4 +110,17 @@ repository. The tags 1.x are the old library on kapt.
 - Every top-level property that the plugin adds on iOS needs `@EagerInitialization`: a read from
   a function of `Graph` does not initialize its file.
 - With `kotlin.incremental.native=true` two generated files must not have the same name.
+- The source set `di/gradle-plugin/src/parser` is the only code that sees `kotlin-compiler-embeddable`.
+  Its classes go into the plugin jar but run in a worker with that compiler on its class loader. Do
+  not use compiler classes in `src/main`: the build script classpath does not have them.
+- The names of the values of the screen are decided once, by the generator, and written into
+  `@PassedArguments`. The compiler reads them there and `Graph` matches parameters by name. Do not
+  derive them again from the constructor.
+- A change of what counts as data goes to `isData` in `ModuleSources.kt`, to `dataKind` and
+  `passHint` in `Graph.kt`, to both test files (`ViewModelFunctionsTest`, `ViewModelValuesTest`), and
+  to the lists in the README and the skill. `ViewModelValuesTest` and `ViewModelKeyTest` write the
+  generated function by hand, keep it in step with `ModuleSources.signature`.
+- The parser sees only the files that `SourceSelection.kt` selects. What `ModuleSources.kt` newly
+  reads from another file, the selection must select. Add a case to
+  `di/gradle-plugin/src/test/resources/selection.txt`.
 - A user-visible change updates [README.md](README.md), the skill and [CHANGELOG.md](CHANGELOG.md).

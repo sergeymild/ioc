@@ -1,9 +1,22 @@
 # Changelog
 
-## 0.3
+## 2.0
 
-No source changes are needed after 0.2, only the version of `com.ioc:runtime-navigation`.
+The number follows 1.2.10, the last version of the old library on kapt, which this one replaces.
+After 0.2 and 0.3 change the version of `com.ioc:runtime-navigation` and the calls of `inject()`
+that pass values.
 
+- A ViewModel with data in its constructor gets a generated composable, such as
+  `injectPostDetailsViewModel(postId, tab)`, with the types, names and simple defaults of the constructor.
+  Services still come from the graph.
+- A ViewModel parameter of an enum, data or value class with a default now keeps that default, with
+  `inject()` too, unless a `@Dependency` or a qualifier gives the value. Before, the graph built the
+  class with the defaults of its own constructor.
+- `inject()` no longer takes values. Replace `model: EditNoteViewModel = inject(id)` with
+  `injectEditNoteViewModel(id)` and `inject(id, key = sheet)` with
+  `injectEditNoteViewModel(id, key = sheet)`, and import the function. `inject()` and
+  `inject(key = sheet)` stay. A fake of such a ViewModel needs the parameters of the function, with
+  the same names and types.
 - An incremental build after a change in a module is faster: only that module is read again, not
   every library on the classpath.
 - On the JVM and Android a `@Singleton` is a static field of the graph, without a holder class, a
@@ -14,7 +27,8 @@ No source changes are needed after 0.2, only the version of `com.ioc:runtime-nav
   JDK or Android class or file with top-level declarations still does.
 - [benchmarks/](benchmarks) compares the library with Dagger, Hilt, Koin, Metro and kotlin-inject.
   In it a cold start takes as long as without DI and the release APK is not larger. In its
-  `medium` project an incremental build takes up to about 0.2 s longer.
+  `medium` project most incremental builds take 0.1 to 0.2 s longer, a build after a change in a
+  ViewModel that takes data from the screen, or in a class that its constructor names, about 0.5 s.
 
 ## 0.2
 

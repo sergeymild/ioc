@@ -72,6 +72,7 @@ dependencies {
     implementation(project(":routes"))
     implementation(project(":users"))
     implementation(project(":details"))
+    implementation(project(":posts"))
     implementation(project(":kmp-shared"))
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.material3)

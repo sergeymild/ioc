@@ -22,6 +22,9 @@ import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import com.ioc.inject
+import com.ioc.injectGenerated
+import com.ioc.GeneratedInjectApi
+import com.ioc.PassedArguments
 """
 
 private const val HARNESS = """
@@ -45,6 +48,21 @@ fun composition(): Composition {
     return Composition(NoNodes(), Recomposer(kotlin.coroutines.EmptyCoroutineContext))
 }
 """
+
+private fun function(name: String, vararg parameters: String, model: String = "Model"): String {
+    val names = parameters.map { it.substringBefore(':') }
+    val listed = names.joinToString { "\"$it\"" }
+    val declared = parameters.joinToString("") { "$it, " }
+    val values = names.joinToString("") { "$it, " }
+    return """
+@OptIn(GeneratedInjectApi::class)
+@Composable
+@PassedArguments($listed)
+fun $name(${declared}key: String? = null): $model {
+    return injectGenerated<$model>(${values}key = key)
+}
+"""
+}
 
 class ViewModelValuesTest {
     @get:Rule
@@ -83,7 +101,7 @@ class ViewModelValuesTest {
     }
 
     @Test
-    fun `passes the values to the first parameters and supplies the rest`() {
+    fun `passes values of every kind and supplies the rest`() {
         val result = build(
             """
             class Repo
@@ -111,9 +129,24 @@ class ViewModelValuesTest {
 
             val seen = mutableListOf<Any?>()
 
+            ${function(
+                "injectModel",
+                "id: String",
+                "count: Int",
+                "missing: Long?",
+                "mode: Mode",
+                "filter: Filter",
+                "names: List<CharSequence>",
+                "done: (Int) -> String",
+                "base: Base"
+            )}
+
             @Composable
-            fun Screen(id: String, model: Model = inject(id, id.length, null, Mode.EDIT, Filter(id), listOf(id), { n: Int -> id + n }, Sub())) {
-                val again: Model = inject(id, 0, 1L, Mode.ADD, Filter(""), emptyList<String>(), { _: Int -> "" }, Base())
+            fun Screen(
+                id: String,
+                model: Model = injectModel(id, id.length, null, Mode.EDIT, Filter(id), listOf(id), { n -> id + n }, Sub())
+            ) {
+                val again = injectModel(id, 0, 1L, Mode.ADD, Filter(""), emptyList(), { _ -> "" }, Base())
                 seen.add(model)
                 seen.add(again)
             }
@@ -159,18 +192,17 @@ class ViewModelValuesTest {
         )
         assertEquals(
             """
-            Model.base -> value of inject()
-            Model.count -> value of inject()
-            Model.done -> value of inject()
-            Model.filter -> value of inject()
-            Model.id -> value of inject()
-            Model.missing -> value of inject()
-            Model.mode -> value of inject()
-            Model.names -> value of inject()
+            Model.base -> value of the screen
+            Model.count -> value of the screen
+            Model.done -> value of the screen
+            Model.filter -> value of the screen
+            Model.id -> value of the screen
+            Model.missing -> value of the screen
+            Model.mode -> value of the screen
+            Model.names -> value of the screen
             Model.repo -> Repo (test)
             Model.word -> default
-            Screen.again -> Model (test), ViewModel
-            Screen.model -> Model (test), ViewModel
+            Screen.injectModel -> Model (test), ViewModel
             """.trimIndent(),
             report(result, "report.txt")
         )
@@ -184,10 +216,14 @@ class ViewModelValuesTest {
 
             class Model(val id: String, val repo: Repo) : ViewModel()
 
+            ${function("injectModel", "id: String")}
+
+            ${function("injectWithRepo", "id: String", "repo: Repo")}
+
             @Composable
             fun Screen(id: String) {
-                val model: Model = inject(id)
-                val values: Model = inject(inject<Repo>().toString(), Repo())
+                val model = injectModel(id)
+                val values = injectWithRepo(inject<Repo>().toString(), Repo())
             }
             """
         )
@@ -198,11 +234,11 @@ class ViewModelValuesTest {
             // Model.repo, Screen.inject()
             fun repo(): Repo = Repo()
 
-            // Screen.model
+            // Screen.injectModel
             // ViewModel
             fun model(id: kotlin.String): Model = Model(id = id, repo = repo())
 
-            // Screen.values
+            // Screen.injectWithRepo
             // ViewModel
             fun model2(id: kotlin.String, repo: test.Repo): Model = Model(id = id, repo = repo)
 
@@ -212,14 +248,146 @@ class ViewModelValuesTest {
     }
 
     @Test
+    fun `passes the values to the parameters that the function names`() {
+        val result = build(
+            """
+            class Repo
+
+            class Model(
+                val repo: Repo,
+                val id: String,
+                val word: String = "default",
+                val page: Int,
+                val other: Repo
+            ) : ViewModel()
+
+            val seen = mutableListOf<Any?>()
+
+            ${function("injectModel", "id: String", "page: Int")}
+
+            @Composable
+            fun Screen() {
+                val model = injectModel("first", 7)
+                seen.add(model.id)
+                seen.add(model.page)
+                seen.add(model.word)
+                seen.add(model.repo.javaClass.simpleName)
+                seen.add(model.other.javaClass.simpleName)
+            }
+
+            fun run(): List<Any?> {
+                composition().setContent {
+                    CompositionLocalProvider(LocalViewModelStoreOwner provides Owner()) {
+                        Screen()
+                    }
+                }
+                return seen
+            }
+            """
+        )
+
+        assertEquals(listOf("first", 7, "default", "Repo", "Repo"), result.run())
+        assertEquals(
+            """
+            Model.id -> value of the screen
+            Model.other -> Repo (test)
+            Model.page -> value of the screen
+            Model.repo -> Repo (test)
+            Model.word -> default
+            Screen.injectModel -> Model (test), ViewModel
+            """.trimIndent(),
+            report(result, "report.txt")
+        )
+    }
+
+    @Test
+    fun `builds the ViewModel for a call from another module`() {
+        val library = build(
+            """
+            class Repo
+
+            class Model(val repo: Repo, val page: Int) : ViewModel()
+
+            ${function("injectModel", "page: Int")}
+            """,
+            graph = false
+        )
+        assertEquals(library.messages, KotlinCompilation.ExitCode.OK, library.exitCode)
+        val app = compile(
+            """
+            import androidx.compose.runtime.Composable
+
+            @Composable
+            fun Screen() {
+                injectModel(7)
+            }
+            """,
+            folder.newFolder("app"),
+            name = "App.kt",
+            library = library,
+            compose = true
+        )
+
+        assertEquals(app.messages, KotlinCompilation.ExitCode.OK, app.exitCode)
+        assertEquals(
+            listOf(
+                "Model.page -> value of the screen",
+                "Model.repo -> Repo (test)",
+                "Screen.injectModel -> Model (test), ViewModel"
+            ),
+            report(app, "report.txt").lines()
+        )
+    }
+
+    @Test
+    fun `asks the graph for nothing when the function is not called`() {
+        val result = build(
+            """
+            interface Repo
+
+            class Model(val id: String, val repo: Repo) : ViewModel()
+
+            ${function("injectModel", "id: String")}
+            """
+        )
+
+        assertEquals(result.messages, KotlinCompilation.ExitCode.OK, result.exitCode)
+        assertEquals("", report(result, "report.txt"))
+    }
+
+    @Test
+    fun `reports data that the function does not pass`() {
+        assertError(
+            "Model.filter is the data class test.Filter, the generated function cannot take it. " +
+                "Requested by Screen.injectModel -> Model.filter. " +
+                "It takes an enum, data or value class only from Kotlin sources of the project's modules " +
+                "with the com.ioc.di plugin. Declare it there, or return it from a @Dependency function or property.",
+            """
+            data class Filter(val page: Int = 0)
+
+            class Model(val id: String, val filter: Filter) : ViewModel()
+
+            ${function("injectModel", "id: String")}
+
+            @Composable
+            fun Screen() {
+                val model = injectModel("1")
+            }
+            """
+        )
+    }
+
+    @Test
     fun `takes the values in a module without the graph`() {
         val library = build(
             """
             class Model(val id: Int, val name: String = "model") : ViewModel()
 
+            ${function("injectModel", "id: Int")}
+
             @Composable
             fun Screen(): String {
-                val model: Model = inject(7)
+                val model = injectModel(7)
                 return "${'$'}{model.id} ${'$'}{model.name}"
             }
             """,
@@ -237,7 +405,11 @@ class ViewModelValuesTest {
         )
         assertEquals(app.messages, KotlinCompilation.ExitCode.OK, app.exitCode)
         assertEquals(
-            listOf("Model.id -> value of inject()", "Model.name -> default", "Screen.model -> Model (test), ViewModel"),
+            listOf(
+                "Model.id -> value of the screen",
+                "Model.name -> default",
+                "Screen.injectModel -> Model (test), ViewModel"
+            ),
             report(app, "report.txt").lines()
         )
     }
@@ -258,10 +430,12 @@ class ViewModelValuesTest {
 
             class Model(val id: String, val repo: Repo) : ViewModel()
 
+            ${function("injectModel", "id: String")}
+
             var seen = ""
 
             @Composable
-            fun Screen(model: Model = inject("1")) {
+            fun Screen(model: Model = injectModel("1")) {
                 seen = model.id + " " + model.repo.name()
             }
 
@@ -281,215 +455,13 @@ class ViewModelValuesTest {
     }
 
     @Test
-    fun `takes the collections of Java`() {
-        val result = build(
-            """
-            class Lines(val lines: List<String>) : ViewModel()
-
-            class Variables(val variables: Map<String, String>) : ViewModel()
-
-            val seen = mutableListOf<Any>()
-
-            fun run(): List<Any?> {
-                composition().setContent {
-                    CompositionLocalProvider(LocalViewModelStoreOwner provides Owner()) {
-                        val single: Lines = inject(java.util.Collections.singletonList(System.lineSeparator()))
-                        val variables: Variables = inject(System.getenv())
-                        seen.add(single.lines.single())
-                        seen.add(variables.variables.size)
-                    }
-                }
-                composition().setContent {
-                    CompositionLocalProvider(LocalViewModelStoreOwner provides Owner()) {
-                        val built: Lines = inject(listOf(System.lineSeparator()))
-                        seen.add(built.lines.single())
-                    }
-                }
-                return seen
-            }
-            """
-        )
-
-        assertEquals(listOf(System.lineSeparator(), System.getenv().size, System.lineSeparator()), result.run())
-    }
-
-    @Test
-    fun `takes a Java array and reads the inner types of Java both ways`() {
-        val result = build(
-            """
-            class Names(val names: Array<String>) : ViewModel()
-
-            class Parts(val parts: Array<String>) : ViewModel()
-
-            class Lines(val lines: MutableList<String?>) : ViewModel()
-
-            class Strict(val lines: MutableList<String>) : ViewModel()
-
-            val seen = mutableListOf<Any?>()
-
-            fun run(): List<Any?> {
-                composition().setContent {
-                    CompositionLocalProvider(LocalViewModelStoreOwner provides Owner()) {
-                        val files = java.io.File(".").list()
-                        val names: Names = inject(files)
-                        val array: Parts = inject(java.util.regex.Pattern.compile(",").split("a,b"))
-                        val lines: Lines = inject(java.util.Collections.singletonList(System.lineSeparator()))
-                        seen.add(names.names === files)
-                        seen.add(array.parts.size)
-                        seen.add(lines.lines.single())
-                    }
-                }
-                composition().setContent {
-                    CompositionLocalProvider(LocalViewModelStoreOwner provides Owner()) {
-                        val strict: Strict = inject(java.util.Collections.singletonList("x"))
-                        seen.add(strict.lines.single())
-                    }
-                }
-                return seen
-            }
-            """
-        )
-
-        assertEquals(listOf(true, 2, System.lineSeparator(), "x"), result.run())
-    }
-
-    @Test
-    fun `names a Java type without its platform marks`() {
+    fun `says to pass a missing value to the generated function`() {
         assertError(
-            "inject() passes kotlin.collections.MutableList<kotlin.String> to test.Model.ids, " +
-                "which takes kotlin.collections.List<kotlin.Int>. Requested by Screen.model. " +
-                "Pass a value of the type kotlin.collections.List<kotlin.Int>.",
-            """
-            class Model(val ids: List<Int>) : ViewModel()
-
-            @Composable
-            fun Screen() {
-                val model: Model = inject(java.util.Collections.singletonList(System.lineSeparator()))
-            }
-            """
-        )
-    }
-
-    @Test
-    fun `reports a value of a wrong type`() {
-        assertError(
-            "inject() passes kotlin.Int to test.Model.id, which takes kotlin.String. " +
-                "Requested by Screen.model. Pass a value of the type kotlin.String.",
+            "Cannot build kotlin.String. Requested by Screen.model -> Model.id. Pass the value to injectModel(...).",
             """
             class Model(val id: String) : ViewModel()
 
-            @Composable
-            fun Screen() {
-                val model: Model = inject(1)
-            }
-            """
-        )
-    }
-
-    @Test
-    fun `reports a nullable value of a non-null parameter`() {
-        assertError(
-            "inject() passes kotlin.String? to test.Model.id, which takes kotlin.String. " +
-                "Requested by Screen.model. Pass a value of the type kotlin.String.",
-            """
-            class Model(val id: String) : ViewModel()
-
-            @Composable
-            fun Screen(id: String?) {
-                val model: Model = inject(id)
-            }
-            """
-        )
-    }
-
-    @Test
-    fun `reports a value of a wrong generic type`() {
-        assertError(
-            "inject() passes kotlin.collections.List<kotlin.Int> to test.Model.ids, " +
-                "which takes kotlin.collections.List<kotlin.String>. Requested by Screen.model. " +
-                "Pass a value of the type kotlin.collections.List<kotlin.String>.",
-            """
-            class Model(val ids: List<String>) : ViewModel()
-
-            @Composable
-            fun Screen(ids: List<Int>) {
-                val model: Model = inject(ids)
-            }
-            """
-        )
-    }
-
-    @Test
-    fun `reports too many values`() {
-        assertError(
-            "inject() passes more values than the constructor of test.Model takes: 2, not 1. " +
-                "Requested by Screen.model. Remove the extra values.",
-            """
-            class Model(val id: String) : ViewModel()
-
-            @Composable
-            fun Screen() {
-                val model: Model = inject("1", "2")
-            }
-            """
-        )
-    }
-
-    @Test
-    fun `reports values for a class that is not a ViewModel`() {
-        assertError(
-            "inject() passes values only to a ViewModel, test.Repo is not one. " +
-                "Requested by Screen.repo. Remove the values.",
-            """
-            class Repo(val id: String)
-
-            @Composable
-            fun Screen() {
-                val repo: Repo = inject("1")
-            }
-            """
-        )
-    }
-
-    @Test
-    fun `reports values for an abstract ViewModel`() {
-        assertError(
-            "inject() cannot pass values to the abstract ViewModel test.Base. " +
-                "Requested by Screen.model. Request the class itself.",
-            """
-            abstract class Base : ViewModel()
-
-            class Model(val id: String) : Base()
-
-            @Composable
-            fun Screen() {
-                val model: Base = inject("1")
-            }
-            """
-        )
-    }
-
-    @Test
-    fun `reports values passed as an array`() {
-        assertError(
-            "inject() needs every value written out, Screen.model passes an array. Write inject(first, second).",
-            """
-            class Model(val id: String) : ViewModel()
-
-            @Composable
-            fun Screen(ids: Array<String>) {
-                val model: Model = inject(*ids)
-            }
-            """
-        )
-    }
-
-    @Test
-    fun `says to pass a missing String to inject`() {
-        assertError(
-            "Cannot build kotlin.String. Requested by Screen.model -> Model.id. Pass the value to inject(...).",
-            """
-            class Model(val id: String) : ViewModel()
+            ${function("injectModel", "id: String")}
 
             @Composable
             fun Screen() {
@@ -500,16 +472,18 @@ class ViewModelValuesTest {
     }
 
     @Test
-    fun `says to pass a missing enum to inject`() {
+    fun `says to pass a missing enum to the generated function`() {
         assertError(
             "No implementation of test.Mode. Requested by Screen.model -> Model.mode. " +
                 "Add a class that implements it in a module with the com.ioc.di plugin. " +
-                "Or pass the value to inject(...).",
+                "Or pass the value to injectModel(...).",
             """
             enum class Mode { ADD }
 
             class Model(val mode: Mode) : ViewModel()
 
+            ${function("injectModel", "mode: Mode")}
+
             @Composable
             fun Screen() {
                 val model: Model = inject()
@@ -519,15 +493,18 @@ class ViewModelValuesTest {
     }
 
     @Test
-    fun `says to pass the missing second value to inject`() {
+    fun `says who passes a value of the screen when there is no function`() {
         assertError(
-            "Cannot build kotlin.Int. Requested by Screen.model -> Model.count. Pass the value to inject(...).",
+            "Cannot build kotlin.String. Requested by Screen.model -> Model.id. " +
+                "No injectModel(...) passes it. The function is generated if the module of test.Model uses " +
+                "Compose, for a Kotlin primitive, String, collection, range, Duration or function, and for an enum, data or value " +
+                "class of a module of the project with the com.ioc.di plugin.",
             """
-            class Model(val id: String, val count: Int) : ViewModel()
+            class Model(val id: String) : ViewModel()
 
             @Composable
             fun Screen() {
-                val model: Model = inject("1")
+                val model: Model = inject()
             }
             """
         )
@@ -536,12 +513,20 @@ class ViewModelValuesTest {
     @Test
     fun `reports a fake that does not take the values`() {
         val library = compile(
-            "import androidx.lifecycle.ViewModel\n\nopen class Model(val id: String) : ViewModel()",
+            """
+            open class Model(val id: String) : ViewModel()
+
+            ${function("injectModel", "id: String")}
+            """,
             folder.newFolder("library"),
             graph = false,
             name = "Library.kt",
-            header = "package library"
+            header = "package library\n\nimport androidx.compose.runtime.Composable\n" +
+                "import androidx.lifecycle.ViewModel\nimport com.ioc.GeneratedInjectApi\n" +
+                "import com.ioc.PassedArguments\nimport com.ioc.injectGenerated",
+            compose = true
         )
+        assertEquals(library.messages, KotlinCompilation.ExitCode.OK, library.exitCode)
 
         val result = build(
             """
@@ -549,7 +534,7 @@ class ViewModelValuesTest {
 
             @Composable
             fun Screen() {
-                val model: library.Model = inject("1")
+                val model = library.injectModel("1")
             }
             """,
             test = true,
@@ -559,10 +544,237 @@ class ViewModelValuesTest {
         assertEquals(result.messages, KotlinCompilation.ExitCode.COMPILATION_ERROR, result.exitCode)
         assertEquals(
             listOf(
-                "e: test.FakeModel replaces library.Model and does not take the values of inject(). " +
-                    "Requested by Screen.model. Give it the same first parameters."
+                "e: test.FakeModel replaces library.Model and does not take the values of injectModel(). " +
+                    "Requested by Screen.injectModel. Give it the same parameters: id."
             ),
             result.messages.lines().filter { it.startsWith("e: ") }
+        )
+    }
+
+    @Test
+    fun `reports a qualified parameter that the function passes`() {
+        assertError(
+            "Model.id has the qualifier @Address, the generated function cannot pass it. " +
+                "Requested by Screen.injectModel. Declare the qualifier in a Kotlin file of a module of the project " +
+                "that has the com.ioc.di plugin, so that the function leaves the parameter to the graph.",
+            """
+            @Qualifier
+            annotation class Address
+
+            class Model(@Address val id: String) : ViewModel()
+
+            ${function("injectModel", "id: String")}
+
+            @Composable
+            fun Screen() {
+                val model = injectModel("1")
+            }
+            """
+        )
+    }
+
+    @Test
+    fun `reports a value of the screen that a provider returns too`() {
+        assertError(
+            "Model.title is passed by injectModel(), but test.title returns test.Title too. " +
+                "Requested by Screen.injectModel. Write the return type of the @Dependency in a module " +
+                "that the module of test.Model depends on, or give it a qualifier.",
+            """
+            data class Title(val text: String)
+
+            @Dependency
+            fun title() = Title("graph")
+
+            class Model(val title: Title) : ViewModel()
+
+            ${function("injectModel", "title: Title")}
+
+            @Composable
+            fun Screen() {
+                val model = injectModel(Title("screen"))
+            }
+            """
+        )
+    }
+
+    @Test
+    fun `keeps the default of data that the function does not pass`() {
+        val result = build(
+            """
+            data class Filter(val page: Int = 0)
+
+            class Model(val id: String, val filter: Filter = Filter(7)) : ViewModel()
+
+            ${function("injectModel", "id: String")}
+
+            var seen = 0
+
+            @Composable
+            fun Screen() {
+                seen = injectModel("1").filter.page
+            }
+
+            fun run(): List<Any?> {
+                composition().setContent {
+                    CompositionLocalProvider(LocalViewModelStoreOwner provides Owner()) {
+                        Screen()
+                    }
+                }
+                return listOf(seen)
+            }
+            """
+        )
+
+        assertEquals(listOf(7), result.run())
+    }
+
+    @Test
+    fun `reports a name that no parameter has`() {
+        assertError(
+            "injectModel() passes id, but test.Model has no constructor parameter with this name. " +
+                "Requested by Screen.injectModel. Build the project again.",
+            """
+            class Model : ViewModel()
+
+            ${function("injectModel", "id: String")}
+
+            @Composable
+            fun Screen() {
+                val model = injectModel("1")
+            }
+            """
+        )
+    }
+
+    @Test
+    fun `does not index a file for the generated body alone`() {
+        val directory = folder.newFolder()
+        val result = compile(
+            """
+            class Model(val id: String) : ViewModel()
+
+            ${function("injectModel", "id: String")}
+            """,
+            directory,
+            graph = false,
+            header = "package test\n\nimport androidx.compose.runtime.Composable\n" +
+                "import androidx.lifecycle.ViewModel\nimport com.ioc.GeneratedInjectApi\n" +
+                "import com.ioc.PassedArguments\nimport com.ioc.injectGenerated",
+            compose = true
+        )
+
+        assertEquals(result.messages, KotlinCompilation.ExitCode.OK, result.exitCode)
+        val indexed = File(result.outputDirectory, "ioc/index").listFiles().orEmpty()
+        assertEquals(emptyList<String>(), indexed.map { it.name }.filter { it.startsWith("E_") })
+    }
+
+    @Test
+    fun `explains a call from a module without the plugin`() {
+        val library = build(
+            """
+            class Model(val id: String) : ViewModel()
+
+            ${function("injectModel", "id: String")}
+            """
+        )
+        assertEquals(library.messages, KotlinCompilation.ExitCode.OK, library.exitCode)
+        val app = compile(
+            """
+            import androidx.compose.runtime.Composable
+
+            fun run(): List<Any?> {
+                var message: String? = null
+                try {
+                    composition().setContent {
+                        CompositionLocalProvider(LocalViewModelStoreOwner provides Owner()) {
+                            injectModel("1")
+                        }
+                    }
+                } catch (error: IllegalStateException) {
+                    message = error.message
+                }
+                return listOf(message)
+            }
+            """,
+            folder.newFolder("app"),
+            name = "App.kt",
+            library = library,
+            graph = false,
+            header = "package test\n\nimport androidx.compose.runtime.CompositionLocalProvider\n" +
+                "import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner",
+            compose = true,
+            plugin = false
+        )
+
+        assertEquals(
+            listOf(
+                "Cannot build test.Model, the graph has no code for it. Requested by injectModel.inject(). " +
+                    "The module that calls the generated function needs the com.ioc.di plugin."
+            ),
+            app.classLoader.loadClass("test.AppKt").getMethod("run").invoke(null)
+        )
+    }
+
+    @Test
+    fun `keeps the default of a data class with inject unless a provider gives it`() {
+        val result = build(
+            """
+            data class Filter(val page: Int = 0)
+
+            enum class Tab { INFO, ORDERS }
+
+            data class Title(val text: String)
+
+            @Dependency
+            fun title() = Title("graph")
+
+            class Model(
+                val filter: Filter = Filter(7),
+                val tab: Tab = Tab.ORDERS,
+                val title: Title = Title("default")
+            ) : ViewModel()
+
+            var seen = emptyList<Any>()
+
+            @Composable
+            fun Screen() {
+                val model: Model = inject()
+                seen = listOf(model.filter.page, model.tab.name, model.title.text)
+            }
+
+            fun run(): List<Any?> {
+                composition().setContent {
+                    CompositionLocalProvider(LocalViewModelStoreOwner provides Owner()) {
+                        Screen()
+                    }
+                }
+                return seen
+            }
+            """
+        )
+
+        assertEquals(listOf(7, "ORDERS", "graph"), result.run())
+    }
+
+    @Test
+    fun `reports a function that takes another type than the constructor`() {
+        assertError(
+            "injectModel() takes test.Other for mode, but test.Model takes test.Mode. " +
+                "Requested by Screen.injectModel. Write the type with its full name in the constructor.",
+            """
+            enum class Mode { A }
+
+            enum class Other { A }
+
+            class Model(val mode: Mode) : ViewModel()
+
+            ${function("injectModel", "mode: Other")}
+
+            @Composable
+            fun Screen() {
+                val model = injectModel(Other.A)
+            }
+            """
         )
     }
 }

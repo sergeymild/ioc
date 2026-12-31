@@ -31,7 +31,7 @@ setContent { AppNavigation(start = UserList) }
 
 | Module | Needs |
 |---|---|
-| Routes | `com.ioc.di`, `org.jetbrains.kotlin.plugin.serialization`, `api("com.ioc:runtime-navigation:0.3")` |
+| Routes | `com.ioc.di`, `org.jetbrains.kotlin.plugin.serialization`, `api("com.ioc:runtime-navigation:2.0")` |
 | Screens | `com.ioc.di`, the Compose compiler plugin, the routes module |
 | App | a graph, the Compose compiler plugin, the routes module and the screens (directly or not) |
 
@@ -46,8 +46,10 @@ In Kotlin Multiplatform the same code goes to `commonMain`, see [kmp.md](kmp.md)
 - `Navigator`: `open`, `back`, `replace`, `reset`, main thread only. From `inject()` in a
   composable or a ViewModel constructor, nowhere else, never `Lazy`. `back()` on the last screen
   does nothing. `back()` and `replace()` of a screen that is not on top do nothing.
-- A ViewModel takes the whole route by type, not its fields, and not through `SavedStateHandle`.
-  Inject it with `inject()` in the screen of that route, never into an activity field.
+- A ViewModel takes the fields of the route (`class UserViewModel(val userId: String, ...)`, in the
+  screen `injectUserViewModel(route.userId)`, see [SKILL.md](SKILL.md#values-of-the-screen)), or the
+  whole route by type (`class M(val route: UserDetails, ...)`, `inject()`), not through
+  `SavedStateHandle`. Inject it in the screen of that route, never into an activity field.
 - Each stack entry has its own ViewModel and `rememberSaveable` state, equal routes too.
 - A saved stack that no longer matches the routes starts over at `start`.
 - Each call of `AppNavigation` has its own stack.

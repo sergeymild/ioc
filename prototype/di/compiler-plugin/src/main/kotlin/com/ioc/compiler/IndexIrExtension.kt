@@ -91,7 +91,7 @@ class IndexIrExtension(
         annotation.arguments[4] = texts(calls.map { it.qualifier.orEmpty() })
         annotation.arguments[5] = texts(calls.map { if (it.lazy) "lazy" else "" })
         annotation.arguments[6] = texts(calls.map { it.route.orEmpty() })
-        annotation.arguments[7] = texts(calls.map { it.values.toString() })
+        annotation.arguments[7] = texts(calls.map { it.values.joinToString(",") })
         annotation.arguments[8] = texts(calls.map { if (it.withoutScreen) "withoutScreen" else "" })
         register(annotation, function, context)
     }

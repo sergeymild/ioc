@@ -2,17 +2,28 @@ plugins {
     `java-gradle-plugin`
 }
 
+val parser = sourceSets.create("parser")
+
 dependencies {
     compileOnly(libs.kotlin.gradle.plugin.api)
     compileOnly(libs.kotlin.gradle.plugin)
     compileOnly(libs.android.gradle.api)
+    compileOnly(parser.output)
+    "parserCompileOnly"(libs.kotlin.compiler)
+    "parserCompileOnly"(gradleApi())
     implementation(libs.asm)
     implementation(libs.asm.tree)
     implementation(libs.kotlin.metadata)
     testImplementation(gradleTestKit())
     testImplementation(libs.junit)
+    testImplementation(parser.output)
+    testImplementation(libs.kotlin.compiler)
     testImplementation(project(":runtime"))
     testImplementation(libs.lifecycle.viewmodel.savedstate)
+}
+
+kotlin.target.compilations.named("test") {
+    associateWith(kotlin.target.compilations.getByName("parser"))
 }
 
 gradlePlugin {
@@ -26,6 +37,7 @@ gradlePlugin {
 
 tasks.jar {
     manifest.attributes("Implementation-Version" to project.version)
+    from(parser.output)
 }
 
 tasks.test {

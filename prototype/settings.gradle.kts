@@ -19,5 +19,5 @@ rootProject.name = "prototype"
 
 includeBuild("di")
 
-include(":api", ":data", ":wiring", ":feature", ":profile", ":compose", ":network", ":routes", ":users", ":details", ":app")
+include(":api", ":data", ":wiring", ":feature", ":profile", ":compose", ":network", ":routes", ":users", ":details", ":posts", ":app")
 include(":kmp-data", ":kmp-shared", ":kmp-desktop", ":cmp-details")

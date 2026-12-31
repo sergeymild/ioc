@@ -19,7 +19,7 @@ fun ComposeScreen(
     repo: UserRepo = inject(),
     @Offline offline: UserRepo = inject(),
     report: Lazy<Report> = inject(),
-    greeting: GreetingViewModel = inject("Hello")
+    greeting: GreetingViewModel = injectGreetingViewModel("Hello")
 ) {
     var count by rememberSaveable { mutableIntStateOf(0) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {

@@ -7,11 +7,11 @@ The graph is made of direct constructor calls.
 
 ## Status
 
-This is a prototype in [prototype/](prototype), version 0.3. It can be used from source, it is
+The library is in [prototype/](prototype), version 2.0. It can be used from source, it is
 not published to any Maven repository. A project uses a checkout of this repository as a Gradle
-included build of [prototype/di](prototype/di). From 0.3 on every version is a git tag and a
+included build of [prototype/di](prototype/di). From 2.0 on every version is a git tag and a
 [release](https://github.com/sergeymild/ioc/releases), [CHANGELOG.md](CHANGELOG.md) lists what
-changed. The tags 1.x are the old library on kapt.
+changed. The tags 1.x are the old library on kapt, which this one replaces.
 
 It is built and tested with Kotlin 2.5.0, Gradle 9.9.4 and Android Gradle Plugin 9.5.3.
 In [prototype/](prototype) Gradle itself runs on JDK 25, which it downloads as
@@ -26,7 +26,7 @@ iOS (`iosArm64`, `iosSimulatorArm64`). JS and Wasm are not supported.
 Clone this repository next to your project:
 
 ```bash
-git clone --branch 0.3 https://github.com/sergeymild/ioc.git
+git clone --branch 2.0 https://github.com/sergeymild/ioc.git
 ```
 
 `settings.gradle.kts` includes the build twice: once for the Gradle plugin, once for the
@@ -596,7 +596,9 @@ returned as it is, the plugin does not clear it.
 
 ### Jetpack Compose
 
-A composable takes its dependencies as default values of `inject()`. There is no other wiring.
+A composable takes its dependencies as default values of `inject()`, a ViewModel with
+[values from the screen](#values-from-the-screen) as the default value of a generated function.
+There is no other wiring.
 
 ```kotlin
 @Composable
@@ -644,35 +646,82 @@ of the ViewModel needs `androidx.lifecycle:lifecycle-viewmodel-savedstate` for i
 
 #### Values from the screen
 
-What only the screen knows, such as an id, is passed to `inject()`. The values go to the first
-constructor parameters of the ViewModel in order, the graph supplies the rest:
+A ViewModel with data in its constructor gets a function of its own, `inject` and the name of the
+class. The screen passes the data to it, the graph gives the rest. Nothing is annotated:
 
 ```kotlin
-class EditNoteViewModel(
-    id: String,
-    val handle: SavedStateHandle,
-    val notes: NoteRepository
+class PostDetailsViewModel(
+    val postId: String,
+    val tab: PostTab = PostTab.TEXT,
+    private val state: SavedStateHandle,
+    repository: PostRepository
 ) : ViewModel()
 
+// written by the build
 @Composable
-fun EditNote(id: String, model: EditNoteViewModel = inject(id))
+fun injectPostDetailsViewModel(
+    postId: String,
+    tab: PostTab = PostTab.TEXT,
+    key: String? = null
+): PostDetailsViewModel
 ```
 
-The values are checked at compile time: they may be of any type, primitives, nullable types,
-enums, data classes, generic types and lambdas included, and subtypes are accepted. They are
-typed on their own, without the conversions of a direct call: write `1L` for a `Long` parameter,
-and end a lambda for `() -> Unit` with `Unit` or pass a `val` with that type. A wrong type,
-too many values, and values for something that is not a ViewModel or for an abstract one are
-compile errors. They are written out one by one, not as an array.
+It has the types and names of the constructor and is in the package of the ViewModel, so
+a screen calls it like any other function, and Kotlin checks the arguments. A nested `Outer.Model`
+gets `injectOuterModel`. `key` is `viewModelKey` when a value is named `key`. A ViewModel without
+data is taken with `inject()`.
+
+| From the screen: the parameters of the function | From the graph |
+|---|---|
+| `String`, `CharSequence`, numbers, `Boolean`, `Char`, arrays, `Pair`, `Triple` | ordinary classes and interfaces |
+| lists, sets and maps of `kotlin.collections` | `SavedStateHandle`, `Navigator`, routes |
+| function types, `Duration`, the ranges of `kotlin.ranges` | a qualified parameter |
+| enums, data classes and value classes of the build | a `@Singleton` class |
+| type aliases of these | a type that a `@Dependency` returns, without a qualifier |
+
+The build reads the sources, it does not resolve them, so:
+
+- The module of the ViewModel applies `com.ioc.di` and the Compose compiler plugin. Without them
+  there is no function.
+- The ViewModel, its base classes and the enums, data and value classes it takes are Kotlin sources
+  of the build: of this module, or of a module it depends on that applies `com.ioc.di`. A base class
+  or a type of an external library, of a module without the plugin or of code generated into `build/`
+  is not recognised. Such a base class gives no function, such a type is not a parameter of it.
+- An abstract, sealed, inner, generic, private, `expect` or `actual` class gets no function, nor does
+  a class with a private or protected constructor or a `vararg` parameter.
+- When every value from the screen has a default, there is no function: `inject()` takes the
+  defaults.
+- A default is copied into the function when it is a literal, `null`, an empty collection such as
+  `emptyList()`, or a constant or enum entry of a class of the build written with its class, as
+  `PostTab.TEXT`. A parameter with any other default is left out of the function and keeps the
+  default. With `inject()` an enum, data or value class parameter keeps its default too, unless a
+  `@Dependency` or a qualifier gives it.
+- A source directory under `build/` is not read. On the JVM and in Multiplatform, pass a directory
+  that a task fills as the task, `kotlin.srcDir(generate)`, not as its path. On Android `exclude` of
+  a source set is not applied.
+- A `@Dependency` counts here when it is in those sources and has its type written or calls a
+  constructor: `val title: Title = loadTitle()`, `fun title() = Title("Users")`. Otherwise the call
+  of the function fails: `... is passed by injectModel(), but test.title returns test.Title too.`
+- Two ViewModels of one package and source set with one function name get no function, and a call of
+  it fails: `injectOuterModel() is not generated, test.Outer.Model and test.OuterModel would both get
+  this name. Rename one of them.`
+- The generated file itself needs no opt-in. A call needs the one that the ViewModel or its
+  parameter types require.
+- The function is written by the build. After a change of a constructor, build before the IDE shows
+  the new one.
 
 The values are used when the ViewModel is created. A later recomposition with other values gets
 the same ViewModel, as usual in Android: there is one per owner, class and key.
 
-The key is the named argument `key`, as of `viewModel()`, with or without values:
+The key is the named argument `key`, as of `viewModel()`, of `inject()` and of a generated function:
 
 ```kotlin
 @Composable
-fun NoteSheet(id: String, sheet: String, model: EditNoteViewModel = inject(id, key = sheet))
+fun NoteSheet(
+    id: String,
+    sheet: String,
+    model: EditNoteViewModel = injectEditNoteViewModel(id, key = sheet)
+)
 ```
 
 Two keys give two ViewModels, each with its own `SavedStateHandle`, and the same key after a
@@ -725,7 +774,7 @@ plugins {
 }
 
 dependencies {
-    api("com.ioc:runtime-navigation:0.3")
+    api("com.ioc:runtime-navigation:2.0")
 }
 ```
 
@@ -763,6 +812,39 @@ not found at compile time.
   `ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed`, else the ViewModels of the
   screens are cleared on rotation and when the fragment goes to the back stack (`replace` with
   `addToBackStack`). The activity has to call `setContentView`.
+
+#### Arguments of a route in a ViewModel
+
+`navigator.open(PostDetails("1"))` opens the screen, the screen gets the route and passes its fields
+to the [generated function](#values-from-the-screen):
+
+```kotlin
+@Serializable
+data class PostDetails(val postId: String, val tab: PostTab = PostTab.TEXT) : Route
+
+@Screen
+@Composable
+fun PostDetailsScreen(
+    route: PostDetails,
+    model: PostDetailsViewModel = injectPostDetailsViewModel(route.postId, route.tab)
+)
+```
+
+The ViewModel does not know the navigation and works on a screen without a route too. The other way
+is to take the whole route by its type, then plain `inject()` is enough:
+
+```kotlin
+class PostViewModel(val route: PostDetails, repository: PostRepository) : ViewModel()
+
+@Screen
+@Composable
+fun PostDetailsScreen(route: PostDetails, model: PostViewModel = inject())
+```
+
+Both ViewModels survive rotation, and after process death a new one gets the arguments of the
+restored route. The sample is [posts](prototype/posts), in the [catalog](#sample-catalog) it is
+"ViewModel with arguments". The test of both ways is
+[RouteArgumentsTest.kt](prototype/app/src/test/kotlin/com/example/app/RouteArgumentsTest.kt).
 
 Deep links, tabs, dialogs, results between screens and custom animations are not supported yet.
 
@@ -822,7 +904,7 @@ plugins {
 kotlin {
     sourceSets {
         commonMain.dependencies {
-            api("com.ioc:runtime-navigation:0.3")
+            api("com.ioc:runtime-navigation:2.0")
             api("org.jetbrains.compose.foundation:foundation:1.13.0")
             api("org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-savedstate:2.11.0")
         }
@@ -1045,8 +1127,9 @@ the graph are packaged by the build, `CatalogAssets` in
 | | ViewModel in a fragment | an own one and one shared with the activity |
 | | ViewModel in a View | an own one for each view |
 | Compose | inject() in a composable | dependencies as default values |
-| | ViewModel with a value and a key | `inject(value, key = ...)` twice on one screen |
+| | ViewModel with a value and a key | a generated function with a `key`, twice on one screen |
 | | Navigation with @Screen | routes, screens and their ViewModels |
+| | ViewModel with arguments | the fields of a route passed to a generated function |
 | Setup | Retrofit and build types | addresses of debug, staging and release |
 | Multiplatform | Kotlin Multiplatform | common code with the Android implementation |
 | | Compose Multiplatform | common screens with navigation |
@@ -1061,8 +1144,8 @@ fragments and player views have none. The common screens of `cmp` have the tags
 ## Compile errors
 
 For `inject()` the place is the function and the parameter or variable, `Screen.show.inject()`
-when the value is not stored. `inject()` outside a composable is the error of the Compose
-compiler. A mistake in one declaration is reported by its module. The graph is checked when a module
+when the value is not stored, a generated function is named instead of `inject()`. `inject()` outside
+a composable is the error of the Compose compiler. A mistake in one declaration is reported by its module. The graph is checked when a module
 with a graph is compiled. The errors have no file or line, the text names the place. Examples, with classes from a package `test`:
 
 ```text
@@ -1156,16 +1239,19 @@ The route test.Page is generic, a route cannot have type parameters.
 Lazy<T> does not support Navigator. Requested by HomeScreen.navigator. Take it without Lazy.
 AppNavigation() is called in App, but this module has no graph. Call it in the module that has the graph, usually the app, or set ioc { graph.set(true) }.
 Cannot inject the ViewModel test.Model into Screen.model. ViewModel fields work only on Android and the JVM so far.
-Cannot build kotlin.String. Requested by Screen.model -> Model.id. Pass the value to inject(...).
-inject() passes kotlin.Int to test.Model.id, which takes kotlin.String. Requested by Screen.model. Pass a value of the type kotlin.String.
-inject() passes more values than the constructor of test.Model takes: 2, not 1. Requested by Screen.model. Remove the extra values.
-inject() passes values only to a ViewModel, test.Repo is not one. Requested by Screen.repo. Remove the values.
+Cannot build kotlin.String. Requested by Screen.model -> Model.id. Pass the value to injectModel(...).
+No implementation of test.Mode. Requested by Screen.model -> Model.mode. Add a class that implements it in a module with the com.ioc.di plugin. Or pass the value to injectModel(...).
+Cannot build kotlin.String. Requested by Screen.model -> Model.id. No injectModel(...) passes it. The function is generated if the module of test.Model uses Compose, for a Kotlin primitive, String, collection, range, Duration or function, and for an enum, data or value class of a module of the project with the com.ioc.di plugin.
+Model.filter is the data class test.Filter, the generated function cannot take it. Requested by Screen.injectModel -> Model.filter. It takes an enum, data or value class only from Kotlin sources of the project's modules with the com.ioc.di plugin. Declare it there, or return it from a @Dependency function or property.
+Screen calls injectModel(), but the graph did not find the call. Import injectModel by its name.
+Argument type mismatch: actual type is 'String', but 'PassKeyByName' was expected.
 inject() takes a key only for a ViewModel, test.Repo is not one. Requested by Screen.repo. Remove the key.
 Cannot build test.App, it is created by Android. Requested by Screen.app. Request android.app.Application or add a @Dependency function or property that returns test.App.
-inject() cannot pass values to the abstract ViewModel test.Base. Requested by Screen.model. Request the class itself.
-inject() needs every value written out, Screen.model passes an array. Write inject(first, second).
-test.FakeModel replaces test.Model and does not take the values of inject(). Requested by Screen.model. Give it the same first parameters.
+test.FakeModel replaces test.Model and does not take the values of injectModel(). Requested by Screen.injectModel. Give it the same parameters: id.
 ```
+
+The `PassKeyByName` error is Kotlin's, for a value passed to `inject()`: only
+[a generated function](#values-from-the-screen) takes values, and `inject()` takes `key` by name.
 
 A multiplatform program without a graph is found only when it runs. On iOS every request says
 so, on the JVM `inject()` and `AppNavigation()` do:
@@ -1242,18 +1328,19 @@ Kotlin Multiplatform modules in `build/ioc/<target>/<compilation>/`:
 of that framework recommend, and measures it. The table below shows the medians for the `medium`
 project: 30 Gradle modules, 600 injectable classes, 10 screens, a longest chain of 15 classes.
 "None" is the same app wired by hand. All numbers, with their spread and two other sizes, are in
-[RESULTS.md](benchmarks/RESULTS.md). `ioc` is version 0.3, Koin Annotations uses
+[RESULTS.md](benchmarks/RESULTS.md). `ioc` is version 2.0, Koin Annotations uses
 the beta 1.3.0-Beta1 of its compiler plugin.
 
 | | None | ioc | Dagger | Hilt | Koin | Koin Annotations | Metro | kotlin-inject |
 |---|---|---|---|---|---|---|---|---|
 | Added or changed lines per class | 1.08 | 0.70 | 2.08 | 2.02 | 1.17 | 1.42 | 1.96 | 2.00 |
-| Clean build, s | 3.1 | 3.3 | 8.3 | 9.2 | 3.7 | 3.5 | 5.1 | 4.8 |
+| Clean build, s | 3.7 | 3.8 | 8.3 | 9.2 | 3.7 | 3.5 | 5.1 | 4.8 |
 | Build after a new constructor parameter, s | 1.1 | 1.2 | 2.5 | 2.5 | 0.8 | 1.0 | 1.5 | 1.4 |
 | Build after a new public class, s | 0.6 | 0.8 | 0.8 | 0.9 | 0.7 | 1.0 | 0.9 | 1.1 |
+| Build after a new class that a use case of a screen takes, s | 1.2 | 1.7 | 2.3 | 2.6 | 0.8 | 1.0 | 1.3 | 1.5 |
 | Start-up steps that contain DI, difference to none, ms | - | -0.4 | -0.2 | +0.4 | +6.2 | +7.7 | +0.9 | +0.4 |
 | Release APK, difference to none, KB | - | +0 | +1 | +7 | +499 | +483 | +22 | +0 |
-| Its dex files, difference to none, KB | - | +6 | -0.4 | +6 | +308 | +294 | +43 | +7 |
+| Its dex files, difference to none, KB | - | +7 | -0.4 | +6 | +308 | +294 | +43 | +7 |
 | Missing binding is found | compile | compile | compile | compile | run time, or a `verify()` test | compile | compile | compile |
 | Second implementation is found | n/a | compile | compile | compile | not detected | not detected | compile | compile |
 
@@ -1272,17 +1359,20 @@ What `ioc` does well here:
 
 What it pays:
 
-- A build after a new public class takes about 0.2 s longer than without DI, with 600 classes and
-  with 3000.
+- An incremental build takes about 0.1 to 0.3 s longer than without DI in most cases. It is about
+  0.5 s with 600 classes after a change in a ViewModel that takes data from the screen or in a class
+  that its constructor names: the function of the ViewModel is generated again. With 3000 classes
+  a change of a constructor is faster than with wiring by hand.
 - The wiring is not visible in a class, look into [the generated report](#look-at-the-result).
 
 The classes of the generated app have almost no code, so DI weighs more in it than in a real one.
 Compare the differences to "None", not the ratios. The builds of "None" and `ioc` were measured again
-one to two days after the others, and "None" was then up to 0.4 s faster than before, so differences
-of that size to the other frameworks say nothing. Start-up was measured on one phone, an ASUS ROG
-Phone 7 with Android 15, 30 cold starts per variant, with the apps as the system installs them and
-not fully compiled ahead of time. [benchmarks/README.md](benchmarks/README.md) says how it is
-measured and where it can be unfair.
+one to three days after the others, while other programs used the machine from time to time. The
+clean build of "None" was between 3.1 and 3.7 s in different sessions, so differences of that size
+to the other frameworks say nothing. Start-up was measured shortly before the `injectXxx` functions
+were added, on one phone, an ASUS ROG Phone 7 with Android 15, 30 cold starts per variant, with the
+apps as the system installs them and not fully compiled ahead of time.
+[benchmarks/README.md](benchmarks/README.md) says how it is measured and where it can be unfair.
 
 ## Limitations
 
@@ -1293,7 +1383,7 @@ measured and where it can be unfair.
   pair from opposite ends may block each other.
 - A ViewModel field is tested in a `ComponentActivity`, a `Fragment` and a `View`. The compiler
   accepts any `ViewModelStoreOwner`.
-- Every file that calls `inject()` is recompiled by each incremental build of its module, as
+- Every file that calls `inject()` or a generated function is recompiled by each incremental build of its module, as
   files with `@Inject` and `@Dependency` are.
 - Compose is tested on Android, on desktop and on the iOS simulator.
 - On desktop `Navigator` does not check the thread it is called on. Call it on the UI thread.
@@ -1303,8 +1393,8 @@ measured and where it can be unfair.
   silently leaves the field empty. A class of a module without the plugin is not found.
 - Fakes in an app's `androidTest` are not used. `@Inject` there for a type, or a `Lazy` of one,
   that the app itself never requests fails at run time with `NoSuchMethodError`.
-- A screen object passed by hand to a ViewModel with `inject(value)` is not caught: the ViewModel
-  keeps the screen.
+- A screen object passed by hand to a ViewModel through a generated function, inside a lambda or a
+  data class, is not caught: the ViewModel keeps the screen.
 - A library compiled without the plugin loses a qualifier that sits only on a property or field.
 - A cycle or a missing implementation that nothing requests gives no error.
 - There is no global current activity: a screen's context and activity are given only along a path

@@ -27,7 +27,7 @@ Robolectric: `@Dependency @ScreenContext fun context(): Context`, or a `@Depende
 In an activity, a fragment or a `View` the JVM field of an `@Inject` property is private: Java code
 uses the getter (`getDialogs()`). `Context` without `@ScreenContext` is always the application.
 
-A screen object that you pass by hand, `inject(dialogs)` for a ViewModel, is not checked.
+A screen object that you pass by hand to a ViewModel, inside a lambda or a data class of a generated function, is not checked.
 
 ## Errors
 

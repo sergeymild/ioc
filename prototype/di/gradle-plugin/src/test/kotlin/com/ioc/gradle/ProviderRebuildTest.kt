@@ -219,6 +219,7 @@ class ProviderRebuildTest {
         val library = Fixture(root)
         val repo = System.getProperty("repo")
         library.write("settings.gradle.kts", "rootProject.name = \"lib\"")
+        library.write("gradle.properties", "org.gradle.jvmargs=-Xmx1g -XX:MaxMetaspaceSize=1g\norg.gradle.vfs.watch=false")
         library.write(
             "build.gradle.kts",
             """

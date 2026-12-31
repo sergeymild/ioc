@@ -759,7 +759,7 @@ class Injections(
         }
     }
 
-    internal fun stub(type: IrType, requested: IrClass, qualifier: String?, values: Int = 0): IrSimpleFunction {
+    internal fun stub(type: IrType, requested: IrClass, qualifier: String?, values: List<String> = emptyList()): IrSimpleFunction {
         val lazy = isLazy(type)
         val key = Key(checkNotNull(requested.classId), qualifier, values)
         val function = graph.addFunction {
@@ -770,7 +770,7 @@ class Injections(
         if (!lazy && isViewModel(requested)) {
             function.addValueParameter("owner", context.irBuiltIns.anyType)
         }
-        if (values > 0) {
+        if (values.isNotEmpty()) {
             function.addValueParameter("values", valuesType(context))
         }
         return function

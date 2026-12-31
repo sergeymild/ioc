@@ -17,6 +17,7 @@ import org.jetbrains.kotlin.ir.expressions.IrVararg
 import org.jetbrains.kotlin.ir.symbols.UnsafeDuringIrConstructionAPI
 import org.jetbrains.kotlin.ir.types.IrType
 import org.jetbrains.kotlin.ir.types.classOrNull
+import org.jetbrains.kotlin.ir.types.classFqName
 import org.jetbrains.kotlin.ir.util.constructors
 import org.jetbrains.kotlin.ir.util.classId
 import org.jetbrains.kotlin.ir.util.defaultType
@@ -38,6 +39,7 @@ import org.jetbrains.kotlin.ir.declarations.IrFunction
 import org.jetbrains.kotlin.ir.declarations.IrDeclarationWithName
 import org.jetbrains.kotlin.descriptors.Modality
 import org.jetbrains.kotlin.ir.declarations.IrSimpleFunction
+import org.jetbrains.kotlin.ir.declarations.IrValueParameter
 import org.jetbrains.kotlin.ir.declarations.IrTypeAlias
 import org.jetbrains.kotlin.ir.util.fqNameWhenAvailable
 import org.jetbrains.kotlin.ir.util.getPackageFragment
@@ -68,12 +70,16 @@ internal class Request(
     val parameter: Boolean = false,
     val lazy: Boolean = isLazy(type),
     val route: IrClass? = null,
-    val values: Int = 0,
-    val passed: Boolean = false,
-    val passable: Boolean = false,
+    val values: List<String> = emptyList(),
+    val position: Int? = null,
+    val model: IrClass? = null,
+    val data: Boolean = false,
     val withoutScreen: Boolean = false
 ) {
     val target = requestedClass(type)
+
+    val passed: Boolean
+        get() = position != null
 
     var default = false
 
@@ -141,13 +147,13 @@ class Graph(
     private val error: (String) -> Unit,
     private val discovery: Discovery
 ) {
-    private val nodes = mutableMapOf<Pair<Any, Int>, Node>()
+    private val nodes = mutableMapOf<Pair<Any, List<String>>, Node>()
     private val resolved = mutableMapOf<Key, Pair<IrClass, Node>>()
     private val broken = mutableMapOf<Key, Pair<IrClass, Failure>>()
     private val requesters = mutableMapOf<Key, MutableList<Request>>()
     private val lazies = mutableSetOf<Key>()
     private val deferred = ArrayDeque<Pair<Request, List<String>>>()
-    private val queued = mutableSetOf<Pair<Any, Int>>()
+    private val queued = mutableSetOf<Pair<Any, List<String>>>()
     private var errors = false
     private val searched = mutableSetOf<ClassId>()
     private val implementations = mutableMapOf<Key, List<Source>>()
@@ -226,7 +232,7 @@ class Graph(
     }
 
     private fun screenNode(type: IrClass, qualifier: String?): Node {
-        return nodes.getOrPut(type to 0) {
+        return nodes.getOrPut(type to emptyList()) {
             val id = if (qualifier == null) GIVE_SCREEN_ACTIVITY else GIVE_SCREEN_CONTEXT
             val function = finder.findFunctions(id).single().owner
             val named = Named(function, function.name.asString(), id.asSingleFqName().asString())
@@ -344,7 +350,7 @@ class Graph(
                     qualifiers[index].ifEmpty { null },
                     lazy = lazy[index].isNotEmpty(),
                     route = routes[index].ifEmpty { null }?.let { findClass(it) },
-                    values = values[index].toInt(),
+                    values = values[index].split(',').filter { it.isNotEmpty() },
                     withoutScreen = withoutScreen[index].isNotEmpty()
                 )
             }
@@ -445,7 +451,7 @@ class Graph(
             return fail(null, reason, names, fatal = true)
         }
         val key = request.key
-        val declared = key.copy(values = 0)
+        val declared = key.copy(values = emptyList())
         requesters.getOrPut(key) { mutableListOf() }.add(request)
         val screenContext = request.qualifier == SCREEN_CONTEXT.asString()
         if (screenContext && type.id != CONTEXT) {
@@ -460,6 +466,13 @@ class Graph(
             return null
         }
         discover(type)
+        val kind = dataKind(type)
+        if (request.data && kind != null && request.qualifier == null && declared !in implementations) {
+            val reason = "${request.name} is the $kind ${type.fullName}, the generated function cannot take it."
+            val hint = " It takes an enum, data or value class only from Kotlin sources of the project's modules " +
+                "with the com.ioc.di plugin. Declare it there, or return it from a @Dependency function or property."
+            return fail(null, reason, names, hint)
+        }
         if (request.lazy) {
             val complete = isConcrete(type) || type.kind == ClassKind.ENUM_CLASS
             if (isPlatform(type) && complete && request.qualifier == null && declared !in implementations) {
@@ -550,33 +563,48 @@ class Graph(
             val hint = " Use Lazy<...> on one of these dependencies to break the cycle."
             return fail(key to type, "Dependency cycle: $loop.", names, hint)
         }
-        if (request.values > 0 && source.type != type && !takesSameValues(type, source, request.values)) {
-            val reason = "${source.type.fullName} replaces ${type.fullName} and does not take the values of inject()."
-            val hint = " Give it the same first parameters."
+        if (request.values.isNotEmpty() && source.type != type && !takesSameValues(type, source, request.values)) {
+            val reason = "${source.type.fullName} replaces ${type.fullName} " +
+                "and does not take the values of ${generatedName(type.id)}()."
+            val hint = " Give it the same parameters: ${request.values.joinToString()}."
             return fail(key to type, reason, names, hint, true)
+        }
+        val unknown = request.values - type.primaryConstructor?.parameters.orEmpty().map { it.name.asString() }.toSet()
+        if (unknown.isNotEmpty()) {
+            val reason = "${generatedName(type.id)}() passes ${unknown.joinToString()}, " +
+                "but ${type.fullName} has no constructor parameter with this name."
+            return fail(key to type, reason, names, " Build the project again.", true)
+        }
+        checkTypes(key, type, request.values, names)?.let { return it }
+        for (parameter in taken(request.values, source.function.parameters)) {
+            checkPassed(key, type, source, parameter, names)?.let { return it }
         }
         val built = source.function to request.values
         if (built !in nodes) {
             val called = request.owner.declaration !is IrClass
-            val parameters = source.function.parameters
-                .filter { it.kind == IrParameterKind.Regular }
-                .mapIndexed { index, parameter ->
+            val regular = source.function.parameters.filter { it.kind == IrParameterKind.Regular }
+            val taken = taken(request.values, regular)
+            val parameters = regular
+                .map { parameter ->
                     val found = stored(parameter) ?: qualifiers(parameter)
                     val member = parameter.name.asString()
                     val qualifier = qualifier("${source.named.shortName}.$member", ::reject, found)
-                    val passed = index < request.values
-                    val passable = called && !passed && isViewModel(source.type)
+                    val position = taken.indexOf(parameter).takeIf { it >= 0 }
+                    val passed = position != null
+                    val model = source.type.takeIf { called && !passed && isViewModel(it) }
                     val dependency = Request(
                         source.named,
                         member,
                         parameter.type,
                         qualifier,
                         true,
-                        passed = passed,
-                        passable = passable
+                        position = position,
+                        model = model,
+                        data = request.values.isNotEmpty() && !passed
                     )
-                    dependency.default = !passed && parameter.defaultValue != null && isMissing(dependency)
-                    return@mapIndexed dependency
+                    dependency.default = !passed && parameter.defaultValue != null &&
+                        isMissing(dependency, isViewModel(source.type))
+                    return@map dependency
                 }
             val injected = (listOf(source.type) + source.type.getAllSuperclasses())
                 .flatMap { fields[it.id].orEmpty() }
@@ -642,7 +670,7 @@ class Graph(
             only.defaultType,
             request.qualifier,
             request.parameter,
-            passable = request.passable
+            model = request.model
         )
         val failure = resolve(same, chain, path)
         if (failure != null) {
@@ -653,7 +681,7 @@ class Graph(
         return null
     }
 
-    private fun isMissing(request: Request): Boolean {
+    private fun isMissing(request: Request, model: Boolean): Boolean {
         val type = request.target ?: return true
         if (isGivenByScreen(type) || isGivenByPlace(type, request.qualifier)) {
             return false
@@ -663,7 +691,58 @@ class Graph(
         if (key in implementations || ignoredFake(type, key) != null || onlyClass(type, key) != null) {
             return false
         }
+        if (model && request.qualifier == null && dataKind(type) != null) {
+            return true
+        }
         return request.qualifier != null || classQualifiers(type).isNotEmpty() || implementation(type) == null
+    }
+
+    private fun checkTypes(key: Key, type: IrClass, values: List<String>, names: List<String>): Failure? {
+        val declared = generated(type).flatMap { it.parameters }
+        for (parameter in taken(values, type.primaryConstructor?.parameters.orEmpty())) {
+            val other = declared.find { it.name == parameter.name && it.type != parameter.type } ?: continue
+            val name = parameter.name.asString()
+            val reason = "${generatedName(type.id)}() takes ${other.type.render()} for $name, " +
+                "but ${type.fullName} takes ${parameter.type.render()}."
+            return fail(key to type, reason, names, " Write the type with its full name in the constructor.", true)
+        }
+        return null
+    }
+
+    private fun checkPassed(
+        key: Key,
+        type: IrClass,
+        source: Source,
+        parameter: IrValueParameter,
+        names: List<String>
+    ): Failure? {
+        val place = "${source.named.shortName}.${parameter.name.asString()}"
+        val qualifier = (stored(parameter) ?: qualifiers(parameter)).firstOrNull()
+        if (qualifier != null) {
+            val reason = "$place has the qualifier ${label(qualifier)}, the generated function cannot pass it."
+            val hint = " Declare the qualifier in a Kotlin file of a module of the project that has " +
+                "the com.ioc.di plugin, so that the function leaves the parameter to the graph."
+            return fail(key to type, reason, names, hint, true)
+        }
+        val given = plainClass(parameter.type) ?: return null
+        val provider = implementations[Key(checkNotNull(given.classId), null)].orEmpty()
+            .find { it.provided } ?: return null
+        val reason = "$place is passed by ${generatedName(type.id)}(), " +
+            "but ${provider.named.fullName} returns ${given.fullName} too."
+        val hint = " Write the return type of the @Dependency in a module that the module of " +
+            "${source.type.fullName} depends on, or give it a qualifier."
+        return fail(key to type, reason, names, hint, true)
+    }
+
+    private fun dataKind(type: IrClass): String? {
+        return when {
+            type.hasAnnotation(SINGLETON) || classQualifiers(type).isNotEmpty() -> null
+            type.kind == ClassKind.ENUM_CLASS -> "enum"
+            type.kind != ClassKind.CLASS -> null
+            type.isData -> "data class"
+            type.isValue -> "value class"
+            else -> null
+        }
     }
 
     private fun isGivenByScreen(type: IrClass): Boolean {
@@ -691,15 +770,32 @@ class Graph(
     }
 
     private fun passHint(request: Request, hint: String = ""): String {
-        if (!request.passable) {
+        val model = request.model ?: return ""
+        val name = generatedName(model.id)
+        val functions = generated(model)
+        if (functions.any { request.member in passedNames(it).orEmpty() }) {
+            return if (hint.isEmpty()) " Pass the value to $name(...)." else " Or pass the value to $name(...)."
+        }
+        val data = request.target?.let(::dataKind) != null ||
+            request.type.classFqName?.asString()?.startsWith("kotlin.") == true
+        if (functions.isNotEmpty() || !data) {
             return ""
         }
-        return if (hint.isEmpty()) " Pass the value to inject(...)." else " Or pass the value to inject(...)."
+        return " No $name(...) passes it. The function is generated if the module of ${model.fullName} uses " +
+            "Compose, for a Kotlin primitive, String, collection, range, Duration or function, and for an enum, " +
+            "data or value class of a module of the project with the com.ioc.di plugin."
     }
 
-    private fun takesSameValues(type: IrClass, source: Source, values: Int): Boolean {
-        val expected = checkNotNull(type.primaryConstructor).parameters.take(values).map { it.type }
-        return source.function.parameters.take(values).map { it.type } == expected
+    private fun generated(model: IrClass): List<IrSimpleFunction> {
+        val id = CallableId(model.id.packageFqName, Name.identifier(generatedName(model.id)))
+        return finder.findFunctions(id).map { it.owner }
+            .filter { it.hasAnnotation(PASSED_ARGUMENTS) && it.returnType.classOrNull?.owner == model }
+    }
+
+    private fun takesSameValues(type: IrClass, source: Source, values: List<String>): Boolean {
+        val expected = taken(values, checkNotNull(type.primaryConstructor).parameters)
+        val actual = taken(values, source.function.parameters)
+        return actual.map { it.type } == expected.map { it.type }
     }
 
     private fun discover(type: IrClass) {
@@ -880,7 +976,7 @@ class Graph(
                 return@map "$from -> default"
             }
             if (request.passed) {
-                return@map "$from -> value of inject()"
+                return@map "$from -> value of the screen"
             }
             val type = checkNotNull(request.target)
             val lazy = if (request.lazy) "lazy " else ""
@@ -896,7 +992,7 @@ class Graph(
             val mark = if (isViewModel(source.type)) ", ViewModel" else ""
             val edge = "$from -> $lazy${prefix(request.qualifier)}${source.shortTitle} " +
                 "(${source.packageName})$mark"
-            val replaced = implementations[request.key.copy(values = 0)].orEmpty().filter { !it.fake }
+            val replaced = implementations[request.key.copy(values = emptyList())].orEmpty().filter { !it.fake }
             if (!source.fake || replaced.isEmpty()) {
                 return@map edge
             }

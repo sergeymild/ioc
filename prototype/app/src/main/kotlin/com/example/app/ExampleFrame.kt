@@ -50,6 +50,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -123,10 +124,10 @@ fun Context.section(id: Int, content: @Composable () -> Unit): ComposeView {
 }
 
 @Composable
-fun NestedScreen(content: @Composable () -> Unit) {
+fun NestedScreen(height: Dp = 360.dp, content: @Composable () -> Unit) {
     Box(
         Modifier
-            .height(360.dp)
+            .height(height)
             .consumeWindowInsets(WindowInsets.safeContent)
     ) {
         content()

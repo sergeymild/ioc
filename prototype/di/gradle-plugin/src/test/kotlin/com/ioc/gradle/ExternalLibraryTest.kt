@@ -125,6 +125,7 @@ class ExternalLibraryTest {
 internal fun publishLibrary(root: File, target: File, version: String, source: String) {
     val library = Fixture(root)
     library.write("settings.gradle.kts", "rootProject.name = \"lib\"")
+    library.write("gradle.properties", "org.gradle.jvmargs=-Xmx1g -XX:MaxMetaspaceSize=1g\norg.gradle.vfs.watch=false")
     library.write(
         "build.gradle.kts",
         """

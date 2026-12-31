@@ -272,6 +272,43 @@ class NavigationTest {
     }
 
     @Test
+    fun `rejects a generated function called by the screen of another route`() {
+        assertErrors(
+            """
+            @Serializable
+            data object Home : Route
+
+            @Serializable
+            data object Other : Route
+
+            class Model(val route: Other, val id: String) : ViewModel()
+
+            @OptIn(com.ioc.GeneratedInjectApi::class)
+            @Composable
+            @com.ioc.PassedArguments("id")
+            fun injectModel(id: String, key: String? = null): Model {
+                val model: Model = com.ioc.injectGenerated(id, key = key)
+                return model
+            }
+
+            @Screen
+            @Composable
+            fun HomeScreen(route: Home) {
+                injectModel("1")
+            }
+
+            @Screen
+            @Composable
+            fun OtherScreen(route: Other) {
+                injectModel("2")
+            }
+            """,
+            "The ViewModel test.Model asks for the route test.Other, but the screen test.HomeScreen() " +
+                "opens test.Home. Requested by HomeScreen.injectModel -> Model.route."
+        )
+    }
+
+    @Test
     fun `tells overloaded screens apart by their routes`() {
         val result = build(
             """

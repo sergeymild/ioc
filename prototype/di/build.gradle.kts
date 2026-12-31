@@ -7,7 +7,7 @@ plugins {
 
 subprojects {
     group = "com.ioc"
-    version = "0.3"
+    version = "2.0"
 
     val multiplatform = name.startsWith("runtime")
     apply(plugin = if (multiplatform) "org.jetbrains.kotlin.multiplatform" else "org.jetbrains.kotlin.jvm")
