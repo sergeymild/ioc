@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.3
+
+No source changes are needed after 0.2, only the version of `com.ioc:runtime-navigation`.
 
 - An incremental build after a change in a module is faster: only that module is read again, not
   every library on the classpath.
@@ -11,6 +13,8 @@
   longer compiles the module with the graph again. A new exception, `Parcelable`, subclass of a
   JDK or Android class or file with top-level declarations still does.
 - [benchmarks/](benchmarks) compares the library with Dagger, Hilt, Koin, Metro and kotlin-inject.
+  In it a cold start takes as long as without DI and the release APK is not larger. In its
+  `medium` project an incremental build takes up to about 0.2 s longer.
 
 ## 0.2
 

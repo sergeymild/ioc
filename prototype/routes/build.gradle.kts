@@ -9,5 +9,5 @@ kotlin {
 }
 
 dependencies {
-    api("com.ioc:runtime-navigation:0.2")
+    api("com.ioc:runtime-navigation:0.3")
 }

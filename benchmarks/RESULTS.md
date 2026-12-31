@@ -8,13 +8,13 @@ Start-up: ASUS AI2205, Android 15, `--compile install`: the apps are as the syst
 not fully compiled ahead of time. The step `graph` takes about 24 ms on this phone even in `none`,
 compare the differences.
 
-`ioc 0.2 (…)` names the commit of the unreleased state after version 0.2. With `e3d3e6c` the builds
-and sizes of `ioc` and `none` were measured again, and the start-up of all variants. The other builds
-and sizes are those of `f29c3ff`. In the new builds other programs used the machine from time to
-time. A run counts if the processor was less than 15% busy before it, load that came during a run is
-not noticed. At depth 30 it slowed several runs of `ioc` and `none`, up to 44 s, so the medians there
-are less certain. The runs made while the laptop was closed and asleep, 13 and all of `ioc`, were
-chosen by their time, taken out and repeated.
+`ioc 0.2 (…)` names a commit made after version 0.2, `e3d3e6c`, squashed into `master`, is the code
+of version 0.3. With it the builds and sizes of `ioc` and `none` were measured again, and the
+start-up of all variants. The other builds and sizes are those of `f29c3ff`. In the new builds other
+programs used the machine from time to time. A run counts if the processor was less than 15% busy
+before it, load that came during a run is not noticed. At depth 30 it slowed several runs of `ioc`
+and `none`, up to 44 s, so the medians there are less certain. The runs made while the laptop was
+closed and asleep, 13 and all of `ioc`, were chosen by their time, taken out and repeated.
 
 ### Generated graph, ioc 0.2 (f29c3ff)
 

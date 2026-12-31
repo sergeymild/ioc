@@ -34,7 +34,7 @@ kotlin {
         commonMain.dependencies {
             implementation(project(":kmp-data"))
             implementation(project(":cmp-details"))
-            implementation("com.ioc:runtime-navigation:0.2")
+            implementation("com.ioc:runtime-navigation:0.3")
             implementation(libs.jetbrains.compose.foundation)
             implementation(libs.jetbrains.lifecycle.viewmodel.savedstate)
         }

@@ -487,3 +487,20 @@ it gets the `ViewModelStoreOwner` of the view. `isInitialized` becomes `isViewMo
   instance that nothing takes is cleared by a message posted from a message: the first runs before
   the first layout of the recreated screen, the second after it.
 - There are no saved state extras, so `Graph` rejects a `SavedStateHandle` in such a ViewModel.
+
+## What it costs
+
+The aim is an app that starts and builds like one wired by hand. What the code does for it:
+
+| Cost | How it is kept low |
+|---|---|
+| Classes in the APK | a singleton is a static field of `Graph`, no class of its own. `lazy { }` is generated only for keys that are requested with `Lazy` |
+| Start-up | the graph creates nothing before a request. A singleton that exists is one read of a volatile field, its lock is made at the first creation |
+| Build after a change that the graph cannot reach | `reachable` leaves the class out of the hash, so `IocGraph.kt` stays the same and the graph is not compiled again |
+| Build after any other change | `HashAbi` parses only the changed artifact, the task hashes its records |
+
+A ViewModel still has one lambda, the initializer of its factory. On iOS a singleton still has a
+`Lazy`, see [Generated code](#generated-code).
+
+[benchmarks/](../benchmarks) measures it against the same app without DI and against other
+frameworks, the numbers are in [RESULTS.md](../benchmarks/RESULTS.md).

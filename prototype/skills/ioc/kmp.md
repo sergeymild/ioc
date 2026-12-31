@@ -59,7 +59,7 @@ alone they are not read, and nothing reports a lost `@Singleton` or qualifier.
 `inject()`, `@Screen`, `Navigator` and `AppNavigation` work in `commonMain`, see
 [navigation.md](navigation.md). Take ViewModels with `inject()`, never a field; `inject(id)` passes values to their first parameters. The module applies
 `org.jetbrains.compose`, the Compose compiler plugin and `com.ioc.di`; with screens also the
-serialization plugin and `api("com.ioc:runtime-navigation:0.2")`. For `SavedStateHandle` add
+serialization plugin and `api("com.ioc:runtime-navigation:0.3")`. For `SavedStateHandle` add
 `org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-savedstate` to `commonMain`.
 
 `App()` with `AppNavigation` stays in `commonMain`. Each program calls it: `setContent` in an

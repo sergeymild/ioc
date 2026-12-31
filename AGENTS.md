@@ -50,7 +50,12 @@ the sample, the rest the Multiplatform part. `gradle-plugin:test` publishes the 
 `version` in `di/build.gradle.kts` is the one of all five modules. The Gradle plugin reads it from
 the manifest of its jar, the TestKit tests get it as the `version` system property. The sample's
 `com.ioc` coordinates in `routes`, `kmp-shared` and `cmp-details`, the README, the skill and
-[CHANGELOG.md](CHANGELOG.md) are changed by hand.
+[CHANGELOG.md](CHANGELOG.md) are changed by hand. Find them with
+`git grep -nE -e 'runtime-navigation:0|version 0|--branch 0'`.
+
+A release is a commit on `master` with the full set of tests green, a tag with the bare version
+(`0.3`) and a GitHub release with the section of the changelog as its text. Nothing goes to a Maven
+repository. The tags 1.x are the old library on kapt.
 
 ## Which test
 
@@ -87,8 +92,18 @@ the manifest of its jar, the TestKit tests get it as the `version` system proper
   list, is checked by linking an executable, see `ComposeMultiplatformTest`.
 - Implementations are not indexed, the graph finds them with `Discovery`. `KlibDiscovery` uses
   internal compiler API, check it on a Kotlin upgrade.
-- A change in what the graph reads from classes may need a change in `Abi.kt`, or an
-  incremental build keeps the old graph.
+- A change in what the graph reads from classes may need a change in `Abi.kt` (what of a class is
+  hashed) and in `Reach.kt` (which classes are hashed at all), or an incremental build keeps the old
+  graph and the app fails at run time. When in doubt `Reach.kt` takes the class: an extra rebuild
+  is cheap, a stale graph is not. Add a case to `ReachRebuildTest`, both when the graph has to be
+  compiled again and when it must not be.
+- A singleton is a static field of `Graph` on the JVM and Android and a property with a `Lazy` on
+  iOS. A change in one needs the other. Do not bring back a class, a `Lazy` or a lambda per
+  singleton on the JVM.
+- A change that may cost start-up, size or build time is measured with [benchmarks/](benchmarks),
+  against the variant `none` in the same run. A timed build counts only on a quiet machine, and a
+  laptop with a closed lid falls asleep in the middle of it. `RESULTS.md` below its introduction is
+  written by `tables.py`, do not edit it by hand.
 - Code that differs by platform is chosen by `IrPluginContext.callsGraph`. The compiler tests
   are JVM only, the other side runs in `KmpTest`, `ComposeMultiplatformTest` and the sample's
   `iosSimulatorArm64Test`.

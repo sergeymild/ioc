@@ -7,9 +7,11 @@ The graph is made of direct constructor calls.
 
 ## Status
 
-This is a prototype in [prototype/](prototype), version 0.2. It can be used from source, it is
-not published to any repository. A project uses a checkout of this repository as a Gradle included
-build of [prototype/di](prototype/di). [CHANGELOG.md](CHANGELOG.md) lists what changed.
+This is a prototype in [prototype/](prototype), version 0.3. It can be used from source, it is
+not published to any Maven repository. A project uses a checkout of this repository as a Gradle
+included build of [prototype/di](prototype/di). From 0.3 on every version is a git tag and a
+[release](https://github.com/sergeymild/ioc/releases), [CHANGELOG.md](CHANGELOG.md) lists what
+changed. The tags 1.x are the old library on kapt.
 
 It is built and tested with Kotlin 2.5.0, Gradle 9.9.4 and Android Gradle Plugin 9.5.3.
 In [prototype/](prototype) Gradle itself runs on JDK 25, which it downloads as
@@ -21,7 +23,11 @@ iOS (`iosArm64`, `iosSimulatorArm64`). JS and Wasm are not supported.
 
 ## Setup
 
-Clone this repository next to your project.
+Clone this repository next to your project:
+
+```bash
+git clone --branch 0.3 https://github.com/sergeymild/ioc.git
+```
 
 `settings.gradle.kts` includes the build twice: once for the Gradle plugin, once for the
 compiler plugin and the runtime. The path is relative to your project.
@@ -719,7 +725,7 @@ plugins {
 }
 
 dependencies {
-    api("com.ioc:runtime-navigation:0.2")
+    api("com.ioc:runtime-navigation:0.3")
 }
 ```
 
@@ -816,7 +822,7 @@ plugins {
 kotlin {
     sourceSets {
         commonMain.dependencies {
-            api("com.ioc:runtime-navigation:0.2")
+            api("com.ioc:runtime-navigation:0.3")
             api("org.jetbrains.compose.foundation:foundation:1.13.0")
             api("org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-savedstate:2.11.0")
         }
@@ -1236,7 +1242,7 @@ Kotlin Multiplatform modules in `build/ioc/<target>/<compilation>/`:
 of that framework recommend, and measures it. The table below shows the medians for the `medium`
 project: 30 Gradle modules, 600 injectable classes, 10 screens, a longest chain of 15 classes.
 "None" is the same app wired by hand. All numbers, with their spread and two other sizes, are in
-[RESULTS.md](benchmarks/RESULTS.md). `ioc` is the unreleased state after 0.2, Koin Annotations uses
+[RESULTS.md](benchmarks/RESULTS.md). `ioc` is version 0.3, Koin Annotations uses
 the beta 1.3.0-Beta1 of its compiler plugin.
 
 | | None | ioc | Dagger | Hilt | Koin | Koin Annotations | Metro | kotlin-inject |

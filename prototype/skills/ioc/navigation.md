@@ -31,7 +31,7 @@ setContent { AppNavigation(start = UserList) }
 
 | Module | Needs |
 |---|---|
-| Routes | `com.ioc.di`, `org.jetbrains.kotlin.plugin.serialization`, `api("com.ioc:runtime-navigation:0.2")` |
+| Routes | `com.ioc.di`, `org.jetbrains.kotlin.plugin.serialization`, `api("com.ioc:runtime-navigation:0.3")` |
 | Screens | `com.ioc.di`, the Compose compiler plugin, the routes module |
 | App | a graph, the Compose compiler plugin, the routes module and the screens (directly or not) |
 
